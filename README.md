@@ -10,6 +10,7 @@ Joguinhos feitos por fãs, no clima dos celulares nokia para rodar em ESP32
 |------|-------|---------|
 | SNAKE | [`snake/`](snake/) | A cobrinha: coma, cresça e não bata na parede nem em você mesma. |
 | SPACE STRIKE | [`space-strike/`](space-strike/) | Nave contra navezinhas e polvos gigantes, com a tela correndo pro lado. Usa também o botão B. |
+| BOUNCY BALL | [`bouncy-ball/`](bouncy-ball/) | Bolinha que pula por fases de tijolos: pegue todas as argolas pra abrir a saída e fuja dos espinhos e ouriços. |
 
 ## O que você precisa
 
