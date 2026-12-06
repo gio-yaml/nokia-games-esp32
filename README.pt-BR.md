@@ -64,5 +64,3 @@ Bibliotecas (todas no Gerenciador de Bibliotecas da Arduino IDE): **Adafruit GFX
 ## Bora fazer junto
 
 Isso começou como uma brincadeira para rodar no meu projeto do Brick Game e eu adoraria ver crescer. Se você criou um jogo no mesmo espírito, conseguiu rodar um em uma tela que não está na lista, encontrou um bug ou simplesmente tem uma ideia, abra uma issue ou envie um pull request. Cada jogo fica em sua própria pasta com os mesmos arquivos `config.h` e `hardware.h`, então copiar um é a forma mais rápida de começar um novo.
-
-Só tem uma regra: nada de copiar. Arte, nome e código dos jogos antigos ficam de fora, só o clima vem junto.
