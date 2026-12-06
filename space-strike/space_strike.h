@@ -13,11 +13,11 @@
 
 namespace strike {
 
-// The game runs on a small LCD-like canvas that gets scaled up to the screen.
 const int SCALE = SCREEN_W >= 160 ? SCREEN_W / 80 : 1;
 const int LW = SCREEN_W / SCALE, LH = SCREEN_H / SCALE;
 const int OX = (SCREEN_W - LW * SCALE) / 2, OY = (SCREEN_H - LH * SCALE) / 2;
 const int MIDDLE = (LH - 48) / 2;
+const int SHIP_VSPEED = max(16, LH * 16 / 106);
 uint8_t fb[LH][LW], shown[LH][LW];
 uint16_t rowBuf[LW * SCALE * SCALE];
 uint16_t C_BG, C_GRID, C_PIXEL, C_PIXEL_GRID;
@@ -45,7 +45,6 @@ void flush() {
   }
 }
 
-// ---------------------------------------------------------------- 3x5 font
 
 const char FONT_CHARS[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:-!<>.";
 const uint8_t FONT[][5] = {
@@ -76,7 +75,6 @@ void number(int x, int y, long n, int digits) {
   text(x, y, b);
 }
 
-// ---------------------------------------------------------------- sprites
 
 struct Sprite { uint8_t w, h; const char *d; };
 
@@ -153,9 +151,9 @@ const Sprite BOOM2 = {5, 5,
   "X...X"};
 
 const Sprite PICKUPS[3] = {
-  {5, 5, "XXXXX" "X...X" "XXXXX" "X...X" "XXXXX"},   // missile
-  {5, 5, "XXXXX" "X...X" "X.X.X" "X...X" "XXXXX"},   // laser
-  {5, 5, "XXXXX" "X.X.X" "X.X.X" "X.X.X" "XXXXX"},   // wall
+  {5, 5, "XXXXX" "X...X" "XXXXX" "X...X" "XXXXX"},
+  {5, 5, "XXXXX" "X...X" "X.X.X" "X...X" "XXXXX"},
+  {5, 5, "XXXXX" "X.X.X" "X.X.X" "X.X.X" "XXXXX"},
 };
 
 const Sprite WEAPON_ICON[3] = {
@@ -164,66 +162,322 @@ const Sprite WEAPON_ICON[3] = {
   {4, 3, "X.X." "X.X." "X.X."},
 };
 
-// Bosses are octopuses, drawn at double size.
-const Sprite BOSS1 = {16, 12,
-  "..........XXXX.."
-  "........XX....X."
-  ".......X..XX...X"
-  ".......X..XX...X"
-  ".......X.......X"
-  "..XXXXXXX.....X."
-  ".X....XX.XXXXX.."
-  "X..XXX..X..X...."
-  ".XX...XX.XX.X..."
-  "X...XX..X..X.X.."
-  ".XXX..XX..X...X."
-  "X....X...X......"};
+const Sprite BOSS1 = {38, 38,
+  "...........................XXXXXX....."
+  ".........................XXX.X.XXXX..."
+  "........................X.X.X.XXXXXX.."
+  ".......................X.X.X.X.XXXXXX."
+  "......................X.X.X.X.XXXXXXX."
+  ".....................X...X.X.X.XXXXXXX"
+  ".....................X..X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X...X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "..XXXXX..............X..X.X.X.XXXXXXXX"
+  "....XX.XX............X...X.X.X.XXXXXX."
+  "......X.XXX...........X.X.X.X...XXXXX."
+  ".......X...X..........X..X.X.X.XXXXX.."
+  "........X...X..........XX...X.XXXXX..."
+  ".........X.X.XX........X.X.X.X.XXX...."
+  "..........X...XX........X.X.X.XXXX...."
+  "...........X...XX........X.X.X.XX....."
+  "............X.X.XXXXXXXXXXXXXXXXXXX..."
+  "............XX.XXX...X.X.X.X.XXX...X.."
+  ".............XXX.XX..XX.X.X.XX.XX..X.."
+  ".....XXXXXXX..XXXXX...XX.X.XXXXXX...X."
+  "....X.X...X.XXXXXXX..XX.X.X.XXXXX..X.."
+  "...XXXXXXX...X.XXX...X.X.X.X.XXX...X.."
+  "..XX.....XX.X...XXXXX.X.X.X.X.XXXXX..."
+  ".XX.......XX.X.XXX.X.X.X.X.X.X.X.X...."
+  ".XX........XXXX.X.XXX.X.X.X.X.XXX....."
+  "........XXXX.X.X.X.X.XXXXXXXXXX......."
+  "......XXX...XX....X.X.XXX.X.X.X......."
+  "....XX...X.X.XXX.X.X.XX.XX...XX......."
+  "...XX.XXXXXXXXX.XXXXXX..X.X.X.X......."
+  "..XXXX.........X.XXXXXXX.X...X........"
+  "..XX............XXX.X.X...X.X........."
+  ".XX...............XXXXXXXXXX.........."};
 
-const Sprite BOSS2 = {15, 13,
-  ".........XXXX.."
-  ".......XX....X."
-  "......X.X..X..X"
-  "......X.......X"
-  "......X..XX...X"
-  ".......X.....X."
-  "XXXXX...XXXXX.."
-  ".....XXXX.X...."
-  "XXX.X...X..X..."
-  "...X..XX....X.."
-  "XX..XX..X....X."
-  "..X......X....."
-  "X.........X...."};
+const Sprite BOSS1_B = {38, 38,
+  "...........................XXXXXX....."
+  ".........................XXX.X.XXXX..."
+  "........................X.X.X.XXXXXX.."
+  ".......................X.X.X.X.XXXXXX."
+  "......................X.X.X.X.XXXXXXX."
+  ".....................X...X.X.X.XXXXXXX"
+  ".....................X..X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X...X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  ".....................X..X.X.X.XXXXXXXX"
+  ".....XXXXX...........X...X.X.X.XXXXXX."
+  "...XXXXXX.X...........X.X.X.X...XXXXX."
+  "...XX...XX.X..........X..X.X.X.XXXXX.."
+  ".........XX.X..........XX...X.XXXXX..."
+  "..........XX.X.........X.X.X.X.XXX...."
+  "..........X...X.........X.X.X.XXXX...."
+  "...........X...XX........X.X.X.XX....."
+  "...........XX.X.XXXXXXXXXXXXXXXXXXX..."
+  "............XX.XXX...X.X.X.X.XXX...X.."
+  ".............XXX.XX..XX.X.X.XX.XX..X.."
+  "...XXXXXXXXXXXXXXXX...XX.X.XXXXXX...X."
+  ".XX.X.X.....XXXXXXX..XX.X.X.XXXXX..X.."
+  "XXXXXXXX.X.....XXX...X.X.X.X.XXX...X.."
+  "X.......XXX.X.X.XXXXX.X.X.X.X.XXXXX..."
+  "...........XXXXXXX.X.X.X.X.X.X.X.X...."
+  "..........XXXXX.X.XXX.X.X.X.X.XXX....."
+  ".......XXX.X.X.X.X.X.XXXXXXXXXX......."
+  "....XXX.......X.X.X.X.XXX.X.X.X......."
+  "XXXX.X...X.XXXXXXXXX.XX.XX...XX......."
+  "XXXXXXXXXXX...XXXX.XXX..X.X.XX........"
+  "...............XXXXXXXXX...X.X........"
+  ".................XX.X.X...X.X........."
+  "...................XXXXXXXXX.........."};
 
-const Sprite BOSS3 = {16, 14,
-  "..........X.X.X."
-  ".........XXXXXXX"
-  "........X......X"
-  ".......X..XX...X"
-  ".......X..XX...X"
-  ".......X.......X"
-  "........X.....X."
-  "XXXX.....XXXXX.."
-  "....XXXXXX.X.X.."
-  "XXX.X..X..X..X.."
-  "...X..X..X....X."
-  "XX...X...X.....X"
-  "..XXX...X......."
-  ".......X........"};
+const Sprite BOSS1_C = {38, 38,
+  "...........................XXXXXX....."
+  ".........................XXX.X.XXXX..."
+  "........................X.X.X.XXXXXX.."
+  ".......................X.X.X.X.XXXXXX."
+  "......................X.X.X.X.XXXXXXX."
+  ".....................X...X.X.X.XXXXXXX"
+  ".....................X..X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X...X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "..XXXXX..............X..X.X.X.XXXXXXXX"
+  "....XX.XX............X...X.X.X.XXXXXX."
+  "......X.XXX...........X.X.X.X...XXXXX."
+  ".......X...X..........X..X.X.X.XXXXX.."
+  "........X...X..........XX...X.XXXXX..."
+  ".........X.X.XX........X.X.X.X.XXX...."
+  "..........X...XX........X.X.X.XXXX...."
+  "...........X...XX........X.X.X.XX....."
+  "............X.X.XXXXXXXXXXXXXXXXXXX..."
+  "............XX.XXX...X.X.X.X.XXX...X.."
+  "X............XXX.XX..XX.X.X.XX.XX..X.."
+  "XXXXXXXXXXXXXXXXXXX...XX.X.XXXXXX...X."
+  ".XXXX.......X.XXXXX..XX.X.X.XXXXX..X.."
+  "....XXXX.X.....XXX...X.X.X.X.XXX...X.."
+  "........XXXXX.X.XXXXX.X.X.X.X.XXXXX..."
+  "............XXXXXX.X.X.X.X.X.X.X.X...."
+  "...........XXXX.X.XXX.X.X.X.X.XXX....."
+  ".......XXXXX.X.X.X.X.XXXXXXXXXX......."
+  ".....XX.........X.X.X.XXX.X.X.X......."
+  "...XXX...X.X.XXXXX.X.XX.XX...XX......."
+  ".XX.XXXXXXXXX....XXXXX..X...XX........"
+  "XXXX.............XXXXXXX.X.X.X........"
+  "...............XXXX.X.....X.X........."
+  "...................XXXXXXXXX.........."};
 
-const Sprite *BOSSES[3] = {&BOSS1, &BOSS2, &BOSS3};
-const int BOSS_SCALE = 2;
+const Sprite BOSS1_D = {38, 38,
+  "...........................XXXXXX....."
+  ".........................XXX.X.XXXX..."
+  "........................X.X.X.XXXXXX.."
+  ".......................X.X.X.X.XXXXXX."
+  "......................X.X.X.X.XXXXXXX."
+  ".....................X...X.X.X.XXXXXXX"
+  ".....................X..X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "....................X....X.X.X.XXXXXXX"
+  "....................X...X.X.X.XXXXXXXX"
+  "XX..................X....X...X.XXXXXXX"
+  "X.X.................X...X.X.X.XXXXXXXX"
+  ".X.XX...............X....X.X.X.XXXXXXX"
+  "..XXXX...............X..X.X.X.XXXXXXXX"
+  "....XXXX.............X...X.X.X.XXXXXX."
+  ".....XX.XX............X.X.X.X...XXXXX."
+  "......XX.XXX..........X..X.X.X.XXXXX.."
+  ".......XX...X..........XX...X.XXXXX..."
+  "........XX.X.XX........X.X.X.X.XXX...."
+  "..........X.X.XXX.......X.X.X.XXXX...."
+  "...........X...X.X.......X.X.X.XX....."
+  "............X.X.XXXXXXXXXXXXXXXXXXX..."
+  ".............X.XXX...X.X.X.X.XXX...X.."
+  "..............XX.XX..XX.X.X.XX.XX..X.."
+  "..XXXXXXXXXXXXXXXXX...XX.X.XXXXXX...X."
+  "XXXXX.......X.XXXXX..XX.X.X.XXXXX..X.."
+  "XX..XXXX.X.....XXX...X.X.X.X.XXX...X.."
+  "........XXX.X.X.XXXXX.X.X.X.X.XXXXX..."
+  "...........XXX.XXX.X.X.X.X.X.X.X.X...."
+  "...........XXXXXX.XXX.X.X.X.X.XXX....."
+  ".......XXXXX.X.X.X.X.XXXXXXXXXX......."
+  "......X.......X.X.X.X.XXX.X.X.X......."
+  ".....X.XXX.X.X.X.X.X.XX.XX...XX......."
+  "....X.XX..XXXXXXXXXXXX..X.X.XX........"
+  "...X.X........XXXXXXXXXX.X.X.X........"
+  "...XX..........XXXXXX.....X.X........."
+  "..XX................XXXXXXXX.........."};
 
-void drawDouble(const Sprite &s, int x, int y) {
-  for (int r = 0; r < s.h; r++)
-    for (int c = 0; c < s.w; c++)
-      if (s.d[r * s.w + c] == 'X')
-        for (int i = 0; i < 4; i++) px(x + c * 2 + (i & 1), y + r * 2 + (i >> 1));
-}
+const Sprite *OCTOPUS[4] = {&BOSS1, &BOSS1_B, &BOSS1_C, &BOSS1_D};
 
+const Sprite BOSS2 = {38, 34,
+  "......................................"
+  "......X.................X............."
+  ".......X...........XXXXX.XXXXX........"
+  "........X........XX...........XX......"
+  "XX......X.......XX.............XX....."
+  ".XX.....X.......X...............X....."
+  "...X....X.....XX.................X...."
+  "...X....XXXXXX.XXXXX............X....."
+  "....X...XX..........X..........XX....."
+  "....X..X.X...........X........XX......"
+  ".....X..XX..........XXXX.XXXXX........"
+  ".....X...XXXXX.XXXXX.X..XXXXXXXXXX...X"
+  "......XX.X....XX.....X.XXXX.XXXXXX...X"
+  "....XXXXXXX.XXXXXXX..XXX.X.X.X.X.XXX.X"
+  "...XXXXX.XXXX.X.X.XX.XX.XXX.XXX.XXXX.X"
+  "...XX.XXX.XX.X.X.X.XXX.X.X.X.X.X.X.XXX"
+  "..XXXXXXX..XX.X.X.X.XXX.XXX.XXX.XXX.XX"
+  "..XXXXXXX..XXX.X.X.XXX.X.X.X.X.X.X.XXX"
+  "..X..XXX....X.X.X.XXXXX.XXX.XXX.XXX.XX"
+  "..XX.......XXX.X.X.XXX.X.X.X.X.X.X.XXX"
+  "..XX.......XX.X.X.XXXXX.XXX.XXX.XXX.XX"
+  "...XX.....XX.X.X.X.XXX.X.X.X.X.X.X.XXX"
+  "...XXX...XXXX.X.X.XXXXX.XXX.XXX.XXX.XX"
+  "...XXXXXXXX.XXXXXXX.XXXX.X.X.X.X.X.XXX"
+  "..X....XX..XX..XXX...XX.XXX.XXX.XXXX.X"
+  ".XX....X...X....X....XXX.X.X.X.X.XXX.X"
+  ".X.....X..XX...XX...XX.XXXX.XXXXXX...X"
+  "X.....X...X....X....XX..XXXXXXXXXX...X"
+  ".X....X..XX...XX...XX.......X........."
+  ".X...X...X....X....X.................."
+  "..X...X.X....X....X..................."
+  ".......XX...XX...XX..................."
+  ".......X....X....X...................."
+  "......X....X....X....................."};
+
+const Sprite BOSS3 = {38, 36,
+  "......................................"
+  "......................................"
+  ".................X.....X.....X.....X.."
+  ".................X.....X.....X.....X.."
+  ".................X.....X.....X.....X.."
+  ".................X.....X.....X.....X.."
+  "XXXX.........XXXXXXXXXXXXXXXXXXXXXXXXX"
+  "XXXX.........X.......................X"
+  "XXXX.........X.XXXXXXXXXXXXXXXXXXXXX.X"
+  "XXXXXXXXXXXXXX.X.X.X.X.X.X.X.X.X.X.X.X"
+  "XXXXXXXXXXXXXX.XX.XXXXXXXXXXXXXXX.XX.X"
+  "XXXXXXXXXXXXXX.X.XXXXXXXXXXXXXXXXX.X.X"
+  "XXXXXXXXXXXXXX.XX.X..XX.....XX..X.XX.X"
+  "XXXXXXXXXXXXXX.X.XX.XX..XXX..XX.XX.X.X"
+  "XXXX.........X.XX.X.X..X.XXX..X.X.XX.X"
+  "XXXX.........X.X.XX.X..XXXXX..X.XX.X.X"
+  "XXXX.........X.XX.X.X..XXXXX..X.X.XX.X"
+  ".............X.X.XX.X..XXXXX..X.XX.X.X"
+  ".............X.XX.X.XX..XXX..XX.X.XX.X"
+  ".............X.X.XX..XX.....XX..XX.X.X"
+  "XXXX.........X.XX.X...XXXXXXX...X.XX.X"
+  "XXXX.........X.X.XXXXXXXXXXXXXXXXX.X.X"
+  "XXXX.........X.XX.X.X.X.X.X.X.X.X.XX.X"
+  "XXXXXXXXXXXXXX.X.X.X.X.X.X.X.X.X.X.X.X"
+  "XXXXXXXXXXXXXX.XX.XXXXXXXXXXXXXXX.XX.X"
+  "XXXXXXXXXXXXXX.X.XXX..X..X..X..XXX.X.X"
+  "XXXXXXXXXXXXXX.XX.XX..X..X..X..XX.XX.X"
+  "XXXXXXXXXXXXXX.X.XXX..X..X..X..XXX.X.X"
+  "XXXX.........X.XX.XX..X..X..X..XX.XX.X"
+  "XXXX.........X.X.XXXXXXXXXXXXXXXXX.X.X"
+  "XXXX.........X.XXXXXXXXXXXXXXXXXXXXX.X"
+  ".............X.......................X"
+  ".............XXXXXXXXXXXXXXXXXXXXXXXXX"
+  "...............XXXXXXXX.....XXXXXXXX.."
+  "...............XXXXXXXX.....XXXXXXXX.."
+  "...............XXXXXXXX.....XXXXXXXX.."};
+
+const Sprite BOSS4 = {38, 36,
+  ".....XXXX.........................X..."
+  "........XX.......................XX..."
+  ".........X.......................XX..."
+  ".........XX............X........XX...."
+  "..........XX......XXXXXXXXXXX...XX...."
+  "..........XX.....XXXXX.X.XXXXX.XX....."
+  "...........XX..XXXX.X.X.X.X.XXXXX....."
+  "...........XX.XX.X.X.X.X.X.X.XXXX....."
+  "............XXX.X.X.X.X.X.X.X.XXXX...."
+  "............XX.X.X.X.X.X.X.X.XXX.XX..."
+  "............XXX.X.X.X.X.X.X.X.X.XXX..."
+  "...........XXXXX.X.X.X.X.X.X.X.X.XXX.."
+  "...........XX.XXXXXXX.X.X.XXXXXXX.XX.."
+  "...........X.XXXX.XXXX.X.XXXX.XXXX.X.."
+  "..........XXXXXXX..XXXX.XXXXX..XXXXXX."
+  "..........XX.XXXXXXXXX.X.XXXXXXXXX.XX."
+  "..........XXX.XXXXXXX.X.X.XXXXXXX.XXX."
+  "..........XX.X.X.X.X.X.X.X.X.X.X.X.XX."
+  "..........XXX.X.X.X.X.X.X.X.X.X.X.XXX."
+  "..........XX.X.X.X.X.X.X.X.X.X.X.X.XX."
+  "..........XXX.X.X.X.X.X.X.X.X.X.X.XXX."
+  "...........X.X.X.X.X.X.X.X.X.X.X.X.X.."
+  "...........XX.X.X.X.X.X.X.X.X.X.X.XX.."
+  "...........XXX.X.X.X.X.X.X.X.X.X.XXX.."
+  "............XXXXXXXXXXXXXXXXXXXXXXX..."
+  "............XXXX..X..X..X..X..X.XXX..."
+  ".............XXX..X..X..X..X..X.XX...."
+  "..............XXXXXXXXXXXXXXXXXXX....."
+  "...............XXXX.XXX.X.XXXXXX......"
+  "..............X..XXXXX.X.XXXXX........"
+  "............XX....XXXXXXXXXXX...X....."
+  "...........XX.......X..X..X......X...."
+  "..........XX.......X......XX.....X...."
+  "...XXXXXXX........XX.......X......X..."
+  "..................X........XX.....X..."
+  ".................X..........X......X.."};
+
+const Sprite BOSS5 = {38, 34,
+  "...........XX......X......XX.........."
+  ".............XXXXXXXXXXXXX............"
+  ".............XXXX.X.X.XXXX............"
+  "............XX.X.X.X.X.X.XX..........."
+  "...........XX.X.X.XXX.X.X.XX.........."
+  "...........X.X.XXXXXXXXX.X.X.........."
+  "..........XXX.XXX.....XXX.XXX........."
+  "..........XX.X.X...X...X.X.XX........."
+  "..........X.X.XX..XXX..XX.X.X........."
+  ".........XXX.XXX.XXXXX.XXX.XXX........"
+  "..........X.X.XX..XXX..XX.X.X........."
+  "..........XX.X.X...X...X.X.XX........."
+  "..........XXX.XXX..X..XXX.XXX........."
+  ".........XXXXXXXXXXXXXXXXXXXXX........"
+  ".....XXXXXXXXXXXXXXXXXXXXXXXXXXXXX...."
+  "...XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX.."
+  "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX."
+  "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+  "XXXXXXX..XX..XX..XX..XX..XX..XX..XX..X"
+  "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+  "..XXXXXXXXXXXXXXXXX.XXXXXXXXXXXXXXXXX."
+  "...XXXXXX.....................XXXXXX.."
+  ".....X...........................X...."
+  "....X.............................X..."
+  ".....X...........................X...."
+  ".......XX.....................XX......"
+  "......X...XXXXXXXXX.XXXXXXXXX...X....."
+  ".....XX........XXXXXXXXX........XX...."
+  ".....X.........XXXXXXXXX.........X...."
+  ".....X.........XXXXXXXXX.........X...."
+  "....XX.........XXXXXXXXX.........XX..."
+  "....X..............X..............X..."
+  "...................X.................."
+  "...................X.................."};
+
+const Sprite *BOSSES[5] = {&BOSS1, &BOSS2, &BOSS3, &BOSS4, &BOSS5};
+const int BOSS_SCALE = 1;
 
 const int TOP = 8;
 const int TICK_MS = 40;
-#define FX(v) ((int)((v) * 16))   // positions in 1/16 px
+#define FX(v) ((int)((v) * 16))
 
 enum { E_FIGHTER, E_WING, E_FREIGHTER, E_INTERCEPTOR, E_GUNSHIP };
 struct EnemyType { const Sprite *s1, *s2; uint8_t hp; uint16_t points; int16_t speed; };
@@ -266,10 +520,10 @@ const Stage STAGES[] = {
 };
 const int N_STAGES = 5;
 
-int stage, lap;   // lap: how many times the game was beaten
+int stage, lap;
 long score, best;
 int lives;
-int shipX, shipY;
+int shipX, shipY, shipYFrac;
 int invincible, cooldown;
 uint32_t tick, scroll;
 int kills;
@@ -289,7 +543,6 @@ struct {
 
 struct Star { uint8_t x, y, v; } stars[30];
 
-// ---------------------------------------------------------------- helpers
 
 const Sprite &enemySprite(const Enemy &e) {
   const EnemyType &t = TYPES[e.type];
@@ -325,7 +578,6 @@ void aimedFire(int x, int y, float speed) {
 
 void addScore(int p) { score += p; if (score > 99999) score = 99999; }
 
-// ---------------------------------------------------------------- drawing
 
 void drawHud() {
   for (int i = 0; i < lives && i < 4; i++) draw(HEART, i * 6, 1);
@@ -349,7 +601,7 @@ void drawAll() {
   drawScenery();
   drawHud();
   for (auto &e : enemies) if (e.alive && !(e.blink & 1)) draw(enemySprite(e), e.x >> 4, e.y >> 4);
-  if (boss.active && !(boss.blink & 1)) drawDouble(*BOSSES[boss.sprite], boss.x >> 4, boss.y >> 4);
+  if (boss.active && !(boss.blink & 1)) draw(boss.sprite == 0 ? *OCTOPUS[(tick / 5) & 3] : *BOSSES[boss.sprite], boss.x >> 4, boss.y >> 4);
   for (auto &s : shots) if (s.alive) { px(s.x >> 4, s.y >> 4); px((s.x >> 4) + 1, s.y >> 4); }
   for (auto &s : enemyShots) if (s.alive) { px(s.x >> 4, s.y >> 4); px((s.x >> 4) - 1, s.y >> 4); }
   if (special.active) {
@@ -369,7 +621,6 @@ void drawAll() {
   if (lives > 0 && !(invincible && (tick & 2))) draw(SHIP, shipX, shipY);
 }
 
-// ---------------------------------------------------------------- game parts
 
 void initStars() {
   for (auto &s : stars) s = {(uint8_t)random(LW), (uint8_t)random(TOP + 1, LH), (uint8_t)random(1, 3)};
@@ -463,7 +714,7 @@ int bossFloor() { return LH - (STAGES[stage].ground ? 9 : 0) - BOSSES[boss.sprit
 
 void startBoss() {
   boss.active = true; boss.entering = true;
-  boss.sprite = stage % 3;
+  boss.sprite = stage % 5;
   boss.x = FX(LW);
   boss.y = FX((TOP + bossFloor()) / 2);
   boss.vy = FX(0.4 + difficulty() * 0.06);
@@ -481,7 +732,6 @@ void moveBoss() {
     return;
   }
   boss.t++;
-  // every third of its health the boss switches attack and speeds up
   int phase = boss.hp * 3 > boss.maxHp * 2 ? 0 : boss.hp * 3 > boss.maxHp ? 1 : 2;
   int vy = phase == 2 ? boss.vy * 2 : boss.vy;
   boss.y += boss.vy > 0 ? abs(vy) : -abs(vy);
@@ -541,7 +791,6 @@ void moveSpecial() {
   if (!special.active) return;
   special.t++;
   if (weapon == W_MISSILE) {
-    // goes through small enemies, blows up on the boss
     special.x += FX(2.5);
     int x = special.x >> 4, y = special.y;
     for (auto &e : enemies) {
@@ -561,7 +810,6 @@ void moveSpecial() {
     if (hitsBoss(shipX + 7, y, LW, 2)) hitBoss(1);
     if (special.t >= 10) special.active = false;
   } else {
-    // a wall that sweeps enemies and bullets away
     special.x += FX(2);
     int x = special.x >> 4, y0 = special.y - 20;
     for (auto &e : enemies) {
@@ -614,8 +862,11 @@ void checkShip() {
 }
 
 void moveShip() {
-  if (btnHeld(BTN_UP))    shipY--;
-  if (btnHeld(BTN_DOWN))  shipY++;
+  if (btnHeld(BTN_UP) != btnHeld(BTN_DOWN)) {
+    shipYFrac += btnHeld(BTN_DOWN) ? SHIP_VSPEED : -SHIP_VSPEED;
+    shipY += shipYFrac >> 4;
+    shipYFrac &= 15;
+  } else shipYFrac = 0;
   if (btnHeld(BTN_LEFT))  shipX--;
   if (btnHeld(BTN_RIGHT)) shipX++;
   shipX = constrain(shipX, 0, LW - 7);
@@ -635,7 +886,6 @@ void moveShip() {
 
 void moveBooms() { for (auto &b : booms) if (b.alive && ++b.t >= 8) b.alive = false; }
 
-// ---------------------------------------------------------------- screens
 
 void waitTick(uint32_t &next) {
   GAME_IDLE();
@@ -677,7 +927,6 @@ void pauseGame() {
   btnClear();
 }
 
-// One stage with its boss at the end. Returns false when out of lives.
 bool playStage() {
   memset(enemies, 0, sizeof(enemies)); memset(shots, 0, sizeof(shots));
   memset(enemyShots, 0, sizeof(enemyShots)); memset(booms, 0, sizeof(booms));
@@ -755,9 +1004,7 @@ void gameOver() {
   while (!btnPressed(BTN_A) && !btnPressed(BTN_START)) { GAME_IDLE(); delay(15); }
 }
 
-// ---------------------------------------------------------------- title
 
-// Bold 7 px tall letters, drawn double size and slanted
 struct BigLetter { char c; uint8_t w; const char *d; };
 const BigLetter BIG_LETTERS[] = {
   {'S', 5, ".XXXX" "XX..." "XX..." ".XXX." "...XX" "...XX" "XXXX."},
@@ -782,7 +1029,6 @@ int bigWidth(const char *s) {
   return w - 2 + 3;
 }
 
-// Light letters on the dark title background
 void slantedTitle(int y, const char *s) {
   int x = (LW - bigWidth(s)) / 2;
   for (; *s; s++) {
