@@ -65,4 +65,3 @@ Libraries (all in the Arduino Library Manager): **Adafruit GFX**, **Adafruit ILI
 
 This started as a side project to run on my Brick Game build, and I'd love to see it grow. Made a game in the same spirit? Got one running on a screen that's not on the list? Found a bug, or just have an idea? Open an issue or send a pull request. Each game lives in its own folder with the same `config.h` and `hardware.h` files, so copying one is the quickest way to start a new one.
 
-Only one rule: keep it original. No art, names or code from the old phone games, just the feeling.
