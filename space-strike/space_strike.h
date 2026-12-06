@@ -1,64 +1,54 @@
-// SPACE STRIKE: jogo de nave com a tela correndo pro lado, no clima dos celulares antigos.
-// Tela logica de 80 pixels de largura (altura em STRIKE_LH), ampliada 3x numa ILI9341 em pe.
-// Nave, inimigos, chefes, cenarios e fases sao todos proprios.
-//
-// Quem inclui este arquivo (ver space-strike.ino) precisa ter, antes do #include:
-//   Adafruit_ILI9341 tft;  Preferences prefs;
-//   bool strikeApertado(int b);  bool strikeApertou(int b);  void strikeEsquecer();
-//   void strikeTick();           // chamado o tempo todo (pra sair, desligar etc.; pode ser vazio)
-//   void strikeSom(int freq, int ms);
-//   STRIKE_TRAVA() / STRIKE_SOLTA()   // em volta de cada envio pra tela (podem ser vazios)
-//   STRIKE_TXT_JOGAR                 // texto da tela de titulo, ex.: "A: JOGAR"
-//   STRIKE_LH                        // altura da tela logica (106 = tela cheia em pe, 3x = 318 px)
-// Botoes: ver o enum abaixo.
-
 #pragma once
+
+#ifndef GAME_IDLE
+#define GAME_IDLE()
+#endif
+#ifndef SCREEN_LOCK
+#define SCREEN_LOCK()
+#define SCREEN_UNLOCK()
+#endif
+#ifndef PLAY_TEXT
+#define PLAY_TEXT "PRESS A"
+#endif
 
 namespace strike {
 
-enum { B_CIMA, B_BAIXO, B_ESQ, B_DIR, B_TIRO, B_ESPECIAL, B_PAUSA };
+// The game runs on a small LCD-like canvas that gets scaled up to the screen.
+const int SCALE = SCREEN_W >= 160 ? SCREEN_W / 80 : 1;
+const int LW = SCREEN_W / SCALE, LH = SCREEN_H / SCALE;
+const int OX = (SCREEN_W - LW * SCALE) / 2, OY = (SCREEN_H - LH * SCALE) / 2;
+const int MIDDLE = (LH - 48) / 2;
+uint8_t fb[LH][LW], shown[LH][LW];
+uint16_t rowBuf[LW * SCALE * SCALE];
+uint16_t C_BG, C_GRID, C_PIXEL, C_PIXEL_GRID;
 
-// ======================================================================
-// Tela: 80 x LH pixels logicos, cada um vira um quadradinho 3x3 com a grade do LCD
-// ======================================================================
-
-const int LW = 80, LH = STRIKE_LH, ESC = 3;
-const int OX = 0, OY = (320 - LH * ESC) / 2;
-const int MEIO = (LH - 48) / 2;   // desloca as telas de texto pro meio
-uint8_t fb[LH][LW], fbAnt[LH][LW];
-uint16_t blocoLinha[LW * ESC * ESC];
-uint16_t C_FUNDO, C_GRADE, C_PIXEL, C_PIXEL_GRADE;
-
-void limpar() { memset(fb, 0, sizeof(fb)); }
+void clear() { memset(fb, 0, sizeof(fb)); }
 inline void px(int x, int y, uint8_t v = 1) { if (x >= 0 && y >= 0 && x < LW && y < LH) fb[y][x] = v; }
 
-void enviarTela() {
+void flush() {
   for (int y = 0; y < LH; y++) {
-    if (!memcmp(fb[y], fbAnt[y], LW)) continue;   // so manda as linhas que mudaram
-    uint16_t *d = blocoLinha;
-    for (int r = 0; r < ESC; r++)
+    if (!memcmp(fb[y], shown[y], LW)) continue;
+    uint16_t *d = rowBuf;
+    for (int r = 0; r < SCALE; r++)
       for (int x = 0; x < LW; x++) {
         bool on = fb[y][x];
-        uint16_t c = on ? C_PIXEL : C_FUNDO, g = on ? C_PIXEL_GRADE : C_GRADE;
-        bool borda = r == ESC - 1;
-        *d++ = borda ? g : c;
-        *d++ = borda ? g : c;
-        *d++ = g;
+        uint16_t c = on ? C_PIXEL : C_BG, g = on ? C_PIXEL_GRID : C_GRID;
+        for (int k = 0; k < SCALE; k++) *d++ = (SCALE >= 3 && (k == SCALE - 1 || r == SCALE - 1)) ? g : c;
       }
-    STRIKE_TRAVA();
+    SCREEN_LOCK();
     tft.startWrite();
-    tft.setAddrWindow(OX, OY + y * ESC, LW * ESC, ESC);
-    tft.writePixels(blocoLinha, LW * ESC * ESC);
+    tft.setAddrWindow(OX, OY + y * SCALE, LW * SCALE, SCALE);
+    tft.writePixels(rowBuf, LW * SCALE * SCALE);
     tft.endWrite();
-    STRIKE_SOLTA();
-    memcpy(fbAnt[y], fb[y], LW);
+    SCREEN_UNLOCK();
+    memcpy(shown[y], fb[y], LW);
   }
 }
 
-// ---------------------------------------------------------------- fonte 3x5 propria
+// ---------------------------------------------------------------- 3x5 font
 
-const char FONTE_CHARS[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:-!<>.";
-const uint8_t FONTE[][5] = {
+const char FONT_CHARS[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:-!<>.";
+const uint8_t FONT[][5] = {
   {7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,1,1,1},{7,5,7,5,7},{7,5,7,1,7},
   {2,5,7,5,5},{6,5,6,5,6},{3,4,4,4,3},{6,5,5,5,6},{7,4,6,4,7},{7,4,6,4,4},{3,4,5,5,3},{5,5,7,5,5},{7,2,2,2,7},{1,1,1,5,2},
   {5,5,6,5,5},{4,4,4,4,7},{5,7,7,5,5},{6,5,5,5,5},{2,5,5,5,2},{6,5,6,4,4},{2,5,5,6,3},{6,5,6,5,5},{3,4,2,1,6},{7,2,2,2,2},
@@ -66,84 +56,82 @@ const uint8_t FONTE[][5] = {
   {4,2,1,2,4},{0,0,0,0,2},
 };
 
-void letra(int x, int y, char c, int e = 1, uint8_t v = 1) {
-  if (!c) return;
-  const char *p = strchr(FONTE_CHARS, c);
+void glyph(int x, int y, char c, int s = 1, uint8_t v = 1) {
+  const char *p = c ? strchr(FONT_CHARS, c) : nullptr;
   if (!p) return;
-  const uint8_t *g = FONTE[p - FONTE_CHARS];
+  const uint8_t *g = FONT[p - FONT_CHARS];
   for (int r = 0; r < 5; r++)
     for (int b = 0; b < 3; b++)
       if (g[r] & (4 >> b))
-        for (int i = 0; i < e; i++) for (int j = 0; j < e; j++) px(x + b * e + i, y + r * e + j, v);
+        for (int i = 0; i < s; i++) for (int j = 0; j < s; j++) px(x + b * s + i, y + r * s + j, v);
 }
 
-int largura(const char *s, int e = 1) { return strlen(s) * 4 * e - e; }
-void texto(int x, int y, const char *s, int e = 1, uint8_t v = 1) { for (; *s; s++, x += 4 * e) letra(x, y, *s, e, v); }
-void textoCentro(int y, const char *s, int e = 1, uint8_t v = 1) { texto((LW - largura(s, e)) / 2, y, s, e, v); }
+int textWidth(const char *s, int scale = 1) { return strlen(s) * 4 * scale - scale; }
+void text(int x, int y, const char *s, int scale = 1, uint8_t v = 1) { for (; *s; s++, x += 4 * scale) glyph(x, y, *s, scale, v); }
+void textCenter(int y, const char *s, int scale = 1, uint8_t v = 1) { text((LW - textWidth(s, scale)) / 2, y, s, scale, v); }
 
-void numero(int x, int y, long n, int digitos) {
+void number(int x, int y, long n, int digits) {
   char b[12];
-  snprintf(b, sizeof(b), "%0*ld", digitos, n);
-  texto(x, y, b);
+  snprintf(b, sizeof(b), "%0*ld", digits, n);
+  text(x, y, b);
 }
 
-// ---------------------------------------------------------------- sprites ('X' = pixel aceso)
+// ---------------------------------------------------------------- sprites
 
-struct Spr { uint8_t w, h; const char *d; };
+struct Sprite { uint8_t w, h; const char *d; };
 
-void desenhar(const Spr &s, int x, int y, uint8_t v = 1) {
+void draw(const Sprite &s, int x, int y, uint8_t v = 1) {
   for (int r = 0; r < s.h; r++)
     for (int c = 0; c < s.w; c++)
       if (s.d[r * s.w + c] == 'X') px(x + c, y + r, v);
 }
 
-const Spr NAVE = {7, 5,
+const Sprite SHIP = {7, 5,
   "XXX...."
   ".XXXXX."
   "XX.XXXX"
   ".XXXXX."
   "XXX...."};
 
-const Spr VIDA = {5, 4,
+const Sprite HEART = {5, 4,
   "XX.XX"
   "XXXXX"
   ".XXX."
   "..X.."};
 
-// inimigos: navezinhas viradas pra esquerda
-const Spr CACA = {6, 5,
+const Sprite FIGHTER = {6, 5,
   "...XX."
   ".XXXXX"
   "XXX.XX"
   ".XXXXX"
   "...XX."};
 
-const Spr ASA1 = {8, 5,
+const Sprite WING1 = {8, 5,
   "....XXX."
   "..XXX..."
   "XXXXXXX."
   "..XXX..."
   "....XXX."};
-const Spr ASA2 = {8, 5,
+const Sprite WING2 = {8, 5,
   "....XXX."
   "..XXX..."
   "XXXXXXXX"
   "..XXX..."
   "....XXX."};
 
-const Spr CARGUEIRO = {7, 5,
+const Sprite FREIGHTER = {7, 5,
   "..XXXXX"
   ".X...XX"
   "XXXXXXX"
   ".X...XX"
   "..XXXXX"};
 
-const Spr INTERCEPTADOR = {6, 3,
+const Sprite INTERCEPTOR = {6, 3,
   "..XXXX"
   "XXXXX."
   "..XXXX"};
 
-const Spr PESADA = {8, 6,
+const Sprite GUNSHIP = {8, 6,
   "...XXXXX"
   ".XX.X..X"
   "XXXXXXXX"
@@ -151,35 +139,33 @@ const Spr PESADA = {8, 6,
   ".XX.X..X"
   "...XXXXX"};
 
-const Spr EXPLOSAO1 = {5, 5,
+const Sprite BOOM1 = {5, 5,
   "....."
   ".X.X."
   "..X.."
   ".X.X."
   "....."};
-const Spr EXPLOSAO2 = {5, 5,
+const Sprite BOOM2 = {5, 5,
   "X...X"
   "..X.."
   ".X.X."
   "..X.."
   "X...X"};
 
-// itens: caixinha com o simbolo da arma especial
-const Spr ITENS[3] = {
-  {5, 5, "XXXXX" "X...X" "XXXXX" "X...X" "XXXXX"},   // missil
+const Sprite PICKUPS[3] = {
+  {5, 5, "XXXXX" "X...X" "XXXXX" "X...X" "XXXXX"},   // missile
   {5, 5, "XXXXX" "X...X" "X.X.X" "X...X" "XXXXX"},   // laser
-  {5, 5, "XXXXX" "X.X.X" "X.X.X" "X.X.X" "XXXXX"},   // barreira
+  {5, 5, "XXXXX" "X.X.X" "X.X.X" "X.X.X" "XXXXX"},   // wall
 };
 
-// icones da arma no placar
-const Spr ICONE_ARMA[3] = {
+const Sprite WEAPON_ICON[3] = {
   {4, 3, "XXX." ".XXX" "XXX."},
   {4, 3, "...." "XXXX" "...."},
   {4, 3, "X.X." "X.X." "X.X."},
 };
 
-// chefes: polvos, com a cabeca a direita e os tentaculos esticados pra nave
-const Spr CHEFE1 = {16, 12,
+// Bosses are octopuses, drawn at double size.
+const Sprite BOSS1 = {16, 12,
   "..........XXXX.."
   "........XX....X."
   ".......X..XX...X"
@@ -193,7 +179,7 @@ const Spr CHEFE1 = {16, 12,
   ".XXX..XX..X...X."
   "X....X...X......"};
 
-const Spr CHEFE2 = {15, 13,
+const Sprite BOSS2 = {15, 13,
   ".........XXXX.."
   ".......XX....X."
   "......X.X..X..X"
@@ -208,7 +194,7 @@ const Spr CHEFE2 = {15, 13,
   "..X......X....."
   "X.........X...."};
 
-const Spr CHEFE3 = {16, 14,
+const Sprite BOSS3 = {16, 14,
   "..........X.X.X."
   ".........XXXXXXX"
   "........X......X"
@@ -224,557 +210,556 @@ const Spr CHEFE3 = {16, 14,
   "..XXX...X......."
   ".......X........"};
 
-const Spr *CHEFES[3] = {&CHEFE1, &CHEFE2, &CHEFE3};
-const int CHEFE_ESC = 2;   // os polvos aparecem em dobro
+const Sprite *BOSSES[3] = {&BOSS1, &BOSS2, &BOSS3};
+const int BOSS_SCALE = 2;
 
-void desenharDobro(const Spr &s, int x, int y) {
+void drawDouble(const Sprite &s, int x, int y) {
   for (int r = 0; r < s.h; r++)
     for (int c = 0; c < s.w; c++)
-      if (s.d[r * s.w + c] == 'X') { px(x + c * 2, y + r * 2); px(x + c * 2 + 1, y + r * 2); px(x + c * 2, y + r * 2 + 1); px(x + c * 2 + 1, y + r * 2 + 1); }
+      if (s.d[r * s.w + c] == 'X')
+        for (int i = 0; i < 4; i++) px(x + c * 2 + (i & 1), y + r * 2 + (i >> 1));
 }
 
-// ======================================================================
-// Jogo
-// ======================================================================
 
-const int TOPO = 8;                 // area de jogo comeca embaixo do placar
-const int TICK_MS = 40;             // 25 passos por segundo
-#define FX(v) ((int)((v) * 16))     // posicoes em 1/16 de pixel
+const int TOP = 8;
+const int TICK_MS = 40;
+#define FX(v) ((int)((v) * 16))   // positions in 1/16 px
 
-enum { T_CACA, T_ASA, T_CARGUEIRO, T_INTERCEPTADOR, T_PESADA };
-struct TipoInimigo { const Spr *s1, *s2; uint8_t hp; uint16_t pontos; int16_t vel; };
-const TipoInimigo TIPOS[] = {
-  {&CACA,          &CACA,          1,  5, FX(0.9)},    // caca: vai reto
-  {&ASA1,          &ASA2,          1, 10, FX(0.8)},    // asa: anda em ondas
-  {&CARGUEIRO,     &CARGUEIRO,     2, 15, FX(0.5)},    // cargueiro: atira reto
-  {&INTERCEPTADOR, &INTERCEPTADOR, 1, 10, FX(1.2)},    // interceptador: vai atras da nave
-  {&PESADA,        &PESADA,        4, 25, FX(0.35)},   // pesada: aguenta mais e mira
+enum { E_FIGHTER, E_WING, E_FREIGHTER, E_INTERCEPTOR, E_GUNSHIP };
+struct EnemyType { const Sprite *s1, *s2; uint8_t hp; uint16_t points; int16_t speed; };
+const EnemyType TYPES[] = {
+  {&FIGHTER,     &FIGHTER,     1,  5, FX(0.9)},
+  {&WING1,       &WING2,       1, 10, FX(0.8)},
+  {&FREIGHTER,   &FREIGHTER,   2, 15, FX(0.5)},
+  {&INTERCEPTOR, &INTERCEPTOR, 1, 10, FX(1.2)},
+  {&GUNSHIP,     &GUNSHIP,     4, 25, FX(0.35)},
 };
 
-struct Inimigo { bool vivo; uint8_t tipo, hp, piscar; int16_t x, y, baseY; uint16_t t; };
-struct Tiro { bool vivo; int16_t x, y, vx, vy; };
-struct Explosao { bool viva; int8_t x, y; uint8_t t; };
+struct Enemy { bool alive; uint8_t type, hp, blink; int16_t x, y, baseY; uint16_t t; };
+struct Shot { bool alive; int16_t x, y, vx, vy; };
+struct Boom { bool alive; int16_t x, y; uint8_t t; };
 
-const int MAX_INIM = 14, MAX_TIROS = 4, MAX_TIROS_INIM = 16, MAX_EXPL = 10;
-Inimigo inim[MAX_INIM];
-Tiro tiros[MAX_TIROS], tirosInim[MAX_TIROS_INIM];
-Explosao expl[MAX_EXPL];
+const int MAX_ENEMIES = 14, MAX_SHOTS = 4, MAX_ENEMY_SHOTS = 16, MAX_BOOMS = 10;
+Enemy enemies[MAX_ENEMIES];
+Shot shots[MAX_SHOTS], enemyShots[MAX_ENEMY_SHOTS];
+Boom booms[MAX_BOOMS];
 
-// fases: ondas de inimigos (tick, tipo, y, quantidade, espaco entre eles)
-struct Onda { uint16_t t; uint8_t tipo, y, qtd, esp; };
-const Onda FASE1[] = {{30,0,16,4,10},{150,1,24,4,10},{270,0,34,4,10},{390,1,16,5,9},{520,2,24,1,0},{600,0,12,3,10},
-                      {640,0,36,3,10},{760,1,28,5,9},{900,2,16,2,40},{1020,0,24,6,7},{1150,1,20,4,10}};
-const Onda FASE2[] = {{30,3,14,3,14},{160,0,30,4,10},{280,1,18,4,10},{400,2,28,2,30},{520,3,12,4,12},{660,0,20,5,8},
-                      {780,1,26,5,9},{900,4,20,1,0},{1000,3,16,4,12},{1120,2,30,2,30}};
-const Onda FASE3[] = {{30,1,14,5,8},{140,1,32,5,8},{260,2,20,2,25},{360,4,28,1,0},{460,3,12,5,10},{600,0,16,4,8},
-                      {620,0,34,4,8},{760,4,20,2,40},{880,1,24,6,8},{1020,2,14,3,20},{1060,2,34,3,20}};
-const Onda FASE4[] = {{30,4,18,2,40},{150,3,14,5,10},{290,1,22,6,8},{420,2,28,3,20},{540,0,12,6,6},{680,4,24,2,30},
-                      {800,3,18,5,10},{940,1,16,6,8},{1080,2,30,3,20}};
-const Onda FASE5[] = {{30,1,16,6,7},{120,0,32,6,7},{220,4,24,2,30},{330,3,14,6,9},{460,2,20,3,18},{480,2,34,3,18},
-                      {600,1,26,8,6},{740,4,16,3,25},{860,3,30,6,9},{1000,0,20,8,5},{1100,2,14,3,15},{1120,2,36,3,15}};
-struct Fase { const Onda *ondas; uint8_t n; bool terreno; };
-const Fase FASES[] = {
-  {FASE1, sizeof(FASE1) / sizeof(Onda), false},
-  {FASE2, sizeof(FASE2) / sizeof(Onda), true},
-  {FASE3, sizeof(FASE3) / sizeof(Onda), false},
-  {FASE4, sizeof(FASE4) / sizeof(Onda), true},
-  {FASE5, sizeof(FASE5) / sizeof(Onda), false},
+// tick, enemy type, y (on a 48 px tall reference screen), count, spacing
+struct Wave { uint16_t t; uint8_t type, y, count, gap; };
+const Wave STAGE1[] = {{30,0,16,4,10},{150,1,24,4,10},{270,0,34,4,10},{390,1,16,5,9},{520,2,24,1,0},{600,0,12,3,10},
+                       {640,0,36,3,10},{760,1,28,5,9},{900,2,16,2,40},{1020,0,24,6,7},{1150,1,20,4,10}};
+const Wave STAGE2[] = {{30,3,14,3,14},{160,0,30,4,10},{280,1,18,4,10},{400,2,28,2,30},{520,3,12,4,12},{660,0,20,5,8},
+                       {780,1,26,5,9},{900,4,20,1,0},{1000,3,16,4,12},{1120,2,30,2,30}};
+const Wave STAGE3[] = {{30,1,14,5,8},{140,1,32,5,8},{260,2,20,2,25},{360,4,28,1,0},{460,3,12,5,10},{600,0,16,4,8},
+                       {620,0,34,4,8},{760,4,20,2,40},{880,1,24,6,8},{1020,2,14,3,20},{1060,2,34,3,20}};
+const Wave STAGE4[] = {{30,4,18,2,40},{150,3,14,5,10},{290,1,22,6,8},{420,2,28,3,20},{540,0,12,6,6},{680,4,24,2,30},
+                       {800,3,18,5,10},{940,1,16,6,8},{1080,2,30,3,20}};
+const Wave STAGE5[] = {{30,1,16,6,7},{120,0,32,6,7},{220,4,24,2,30},{330,3,14,6,9},{460,2,20,3,18},{480,2,34,3,18},
+                       {600,1,26,8,6},{740,4,16,3,25},{860,3,30,6,9},{1000,0,20,8,5},{1100,2,14,3,15},{1120,2,36,3,15}};
+struct Stage { const Wave *waves; uint8_t n; bool ground; };
+const Stage STAGES[] = {
+  {STAGE1, sizeof(STAGE1) / sizeof(Wave), false},
+  {STAGE2, sizeof(STAGE2) / sizeof(Wave), true},
+  {STAGE3, sizeof(STAGE3) / sizeof(Wave), false},
+  {STAGE4, sizeof(STAGE4) / sizeof(Wave), true},
+  {STAGE5, sizeof(STAGE5) / sizeof(Wave), false},
 };
-const int N_FASES = 5;
+const int N_STAGES = 5;
 
-// estado da partida
-int fase, volta;                    // volta: quantas vezes zerou (fica mais dificil)
-long pontos, recorde;
-int vidas;
-int naveX, naveY;
-int invencivel, cadencia;
+int stage, lap;   // lap: how many times the game was beaten
+long score, best;
+int lives;
+int shipX, shipY;
+int invincible, cooldown;
 uint32_t tick, scroll;
-int mortes;
+int kills;
 
-enum { ARMA_MISSIL, ARMA_LASER, ARMA_BARREIRA };
-int arma, municao;
-struct { bool ativo; int16_t x, y; uint8_t t; } especial;
-struct { bool vivo; int16_t x; int8_t y; uint8_t tipo; } item;
+enum { W_MISSILE, W_LASER, W_WALL };
+int weapon, ammo;
+struct { bool active; int16_t x, y; uint8_t t; } special;
+struct { bool alive; int16_t x, y; uint8_t type; } pickup;
 
 struct {
-  bool ativo, entrando;
+  bool active, entering;
   int16_t x, y, vy;
-  int hp, hpMax;
-  uint8_t spr, piscar;
+  int hp, maxHp;
+  uint8_t sprite, blink;
   uint16_t t;
-} chefe;
+} boss;
 
-struct Estrela { uint8_t x, y, v; } estrelas[30];
+struct Star { uint8_t x, y, v; } stars[30];
 
-// ---------------------------------------------------------------- utilidades
+// ---------------------------------------------------------------- helpers
 
-const Spr &sprInimigo(const Inimigo &e) {
-  const TipoInimigo &t = TIPOS[e.tipo];
+const Sprite &enemySprite(const Enemy &e) {
+  const EnemyType &t = TYPES[e.type];
   return (e.t / 6) & 1 ? *t.s2 : *t.s1;
 }
 
-bool sobrepoe(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
+bool overlap(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
   return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
 }
 
-void explodir(int x, int y) {
-  for (auto &e : expl) if (!e.viva) { e = {true, (int8_t)x, (int8_t)y, 0}; break; }
+void explode(int x, int y) {
+  for (auto &b : booms) if (!b.alive) { b = {true, (int16_t)x, (int16_t)y, 0}; break; }
 }
 
-const uint8_t TERRENO[32] = {3,3,4,5,6,6,5,4,3,3,3,4,4,5,7,8,8,7,5,4,3,3,3,3,4,6,7,7,6,4,3,3};
-int alturaTerreno(int coluna) { return TERRENO[(coluna / 3) % 32]; }
+const uint8_t GROUND[32] = {3,3,4,5,6,6,5,4,3,3,3,4,4,5,7,8,8,7,5,4,3,3,3,3,4,6,7,7,6,4,3,3};
+int groundHeight(int column) { return GROUND[(column / 3) % 32]; }
 
-const int8_t ONDA_SENO[32] = {0,1,2,3,4,5,5,6,6,6,5,5,4,3,2,1,0,-1,-2,-3,-4,-5,-5,-6,-6,-6,-5,-5,-4,-3,-2,-1};
+const int8_t SINE[32] = {0,1,2,3,4,5,5,6,6,6,5,5,4,3,2,1,0,-1,-2,-3,-4,-5,-5,-6,-6,-6,-5,-5,-4,-3,-2,-1};
 
-int dificuldade() { return fase + volta * N_FASES; }
+int difficulty() { return stage + lap * N_STAGES; }
 
-void tiroInimigo(int x, int y, float vx, float vy) {
-  for (auto &t : tirosInim)
-    if (!t.vivo) { t = {true, (int16_t)FX(x), (int16_t)FX(y), (int16_t)FX(vx), (int16_t)FX(vy)}; return; }
+void enemyFire(int x, int y, float vx, float vy) {
+  for (auto &s : enemyShots)
+    if (!s.alive) { s = {true, (int16_t)FX(x), (int16_t)FX(y), (int16_t)FX(vx), (int16_t)FX(vy)}; return; }
 }
 
-void tiroMirado(int x, int y, float vel) {
-  float dx = (naveX + 3) - x, dy = (naveY + 2) - y;
-  if (dx > -4) dx = -4;                             // sempre pra esquerda
+void aimedFire(int x, int y, float speed) {
+  float dx = (shipX + 3) - x, dy = (shipY + 2) - y;
+  if (dx > -4) dx = -4;
   float d = sqrtf(dx * dx + dy * dy);
-  tiroInimigo(x, y, vel * dx / d, vel * dy / d);
+  enemyFire(x, y, speed * dx / d, speed * dy / d);
 }
 
-void ganharPontos(int p) { pontos += p; if (pontos > 99999) pontos = 99999; }
+void addScore(int p) { score += p; if (score > 99999) score = 99999; }
 
-// ---------------------------------------------------------------- desenho da partida
+// ---------------------------------------------------------------- drawing
 
-void desenharPlacar() {
-  for (int i = 0; i < vidas && i < 4; i++) desenhar(VIDA, i * 6, 1);
-  desenhar(ICONE_ARMA[arma], 34, 2);
-  numero(39, 1, municao, 2);
-  numero(60, 1, pontos, 5);
-  for (int x = 0; x < LW; x += 2) px(x, 7);          // linha pontilhada separando o placar
+void drawHud() {
+  for (int i = 0; i < lives && i < 4; i++) draw(HEART, i * 6, 1);
+  draw(WEAPON_ICON[weapon], LW / 2 - 6, 2);
+  number(LW / 2 - 1, 1, ammo, 2);
+  number(LW - 20, 1, score, 5);
+  for (int x = 0; x < LW; x += 2) px(x, 7);
 }
 
-void desenharCenario() {
-  for (auto &s : estrelas) px(s.x, s.y);
-  if (FASES[fase].terreno)
+void drawScenery() {
+  for (auto &s : stars) px(s.x, s.y);
+  if (STAGES[stage].ground)
     for (int x = 0; x < LW; x++) {
-      int h = alturaTerreno(scroll + x);
+      int h = groundHeight(scroll + x);
       for (int y = LH - h; y < LH; y++) px(x, y, y == LH - h || ((x + y + scroll) & 1));
     }
 }
 
-void desenharTudo() {
-  limpar();
-  desenharCenario();
-  desenharPlacar();
-  for (auto &e : inim) if (e.vivo && !(e.piscar & 1)) desenhar(sprInimigo(e), e.x >> 4, e.y >> 4);
-  if (chefe.ativo && !(chefe.piscar & 1)) desenharDobro(*CHEFES[chefe.spr], chefe.x >> 4, chefe.y >> 4);
-  for (auto &t : tiros) if (t.vivo) { px(t.x >> 4, t.y >> 4); px((t.x >> 4) + 1, t.y >> 4); }
-  for (auto &t : tirosInim) if (t.vivo) { px(t.x >> 4, t.y >> 4); px((t.x >> 4) - 1, t.y >> 4); }
-  if (especial.ativo) {
-    if (arma == ARMA_MISSIL) {
-      int x = especial.x >> 4, y = especial.y;
+void drawAll() {
+  clear();
+  drawScenery();
+  drawHud();
+  for (auto &e : enemies) if (e.alive && !(e.blink & 1)) draw(enemySprite(e), e.x >> 4, e.y >> 4);
+  if (boss.active && !(boss.blink & 1)) drawDouble(*BOSSES[boss.sprite], boss.x >> 4, boss.y >> 4);
+  for (auto &s : shots) if (s.alive) { px(s.x >> 4, s.y >> 4); px((s.x >> 4) + 1, s.y >> 4); }
+  for (auto &s : enemyShots) if (s.alive) { px(s.x >> 4, s.y >> 4); px((s.x >> 4) - 1, s.y >> 4); }
+  if (special.active) {
+    if (weapon == W_MISSILE) {
+      int x = special.x >> 4, y = special.y;
       for (int i = 0; i < 4; i++) { px(x + i, y); px(x + i, y + 1); }
       px(x + 4, y); px(x - 1, y + 1);
-    } else if (arma == ARMA_LASER) {
-      for (int x = naveX + 7; x < LW; x++) { px(x, naveY + 2); if (especial.t & 1) px(x, naveY + 1); }
+    } else if (weapon == W_LASER) {
+      for (int x = shipX + 7; x < LW; x++) { px(x, shipY + 2); if (special.t & 1) px(x, shipY + 1); }
     } else {
-      int x = especial.x >> 4;
-      for (int y = especial.y - 20; y <= especial.y + 20; y++) if (y > TOPO) { px(x, y); if (y & 1) px(x + 1, y); }
+      int x = special.x >> 4;
+      for (int y = special.y - 20; y <= special.y + 20; y++) if (y > TOP) { px(x, y); if (y & 1) px(x + 1, y); }
     }
   }
-  if (item.vivo && ((tick / 4) & 1)) desenhar(ITENS[item.tipo], item.x >> 4, item.y);
-  for (auto &e : expl) if (e.viva) desenhar(e.t < 4 ? EXPLOSAO1 : EXPLOSAO2, e.x, e.y);
-  if (vidas > 0 && !(invencivel && (tick & 2))) desenhar(NAVE, naveX, naveY);
+  if (pickup.alive && ((tick / 4) & 1)) draw(PICKUPS[pickup.type], pickup.x >> 4, pickup.y);
+  for (auto &b : booms) if (b.alive) draw(b.t < 4 ? BOOM1 : BOOM2, b.x, b.y);
+  if (lives > 0 && !(invincible && (tick & 2))) draw(SHIP, shipX, shipY);
 }
 
-// ---------------------------------------------------------------- partes da partida
+// ---------------------------------------------------------------- game parts
 
-void iniciarEstrelas() {
-  for (auto &s : estrelas) s = {(uint8_t)random(LW), (uint8_t)random(TOPO + 1, LH), (uint8_t)random(1, 3)};
+void initStars() {
+  for (auto &s : stars) s = {(uint8_t)random(LW), (uint8_t)random(TOP + 1, LH), (uint8_t)random(1, 3)};
 }
 
-void moverEstrelas() {
-  for (auto &s : estrelas)
+void moveStars() {
+  for (auto &s : stars)
     if ((tick % (s.v == 1 ? 4 : 2)) == 0) {
-      if (s.x == 0) { s.x = LW - 1; s.y = random(TOPO + 1, LH); } else s.x--;
+      if (s.x == 0) { s.x = LW - 1; s.y = random(TOP + 1, LH); } else s.x--;
     }
 }
 
-void soltarInimigos() {
-  const Fase &f = FASES[fase];
-  for (int w = 0; w < f.n; w++) {
-    const Onda &o = f.ondas[w];
-    for (int k = 0; k < o.qtd; k++) {
-      if (tick != (uint32_t)(o.t + k * o.esp)) continue;
-      for (auto &e : inim) if (!e.vivo) {
-        int y = TOPO + (o.y - TOPO) * (LH - TOPO - 10) / (48 - TOPO - 10);
-        e = {true, o.tipo, TIPOS[o.tipo].hp, 0, (int16_t)FX(LW), (int16_t)FX(y), (int16_t)FX(y), 0};
+void spawnEnemies() {
+  const Stage &st = STAGES[stage];
+  for (int w = 0; w < st.n; w++) {
+    const Wave &wave = st.waves[w];
+    for (int k = 0; k < wave.count; k++) {
+      if (tick != (uint32_t)(wave.t + k * wave.gap)) continue;
+      for (auto &e : enemies) if (!e.alive) {
+        int y = TOP + (wave.y - TOP) * (LH - TOP - 10) / (48 - TOP - 10);
+        e = {true, wave.type, TYPES[wave.type].hp, 0, (int16_t)FX(LW), (int16_t)FX(y), (int16_t)FX(y), 0};
         break;
       }
     }
   }
 }
 
-uint32_t fimDasOndas() {
-  const Fase &f = FASES[fase];
-  uint32_t fim = 0;
-  for (int w = 0; w < f.n; w++) fim = max<uint32_t>(fim, f.ondas[w].t + f.ondas[w].qtd * f.ondas[w].esp);
-  return fim;
+uint32_t lastWaveTick() {
+  const Stage &st = STAGES[stage];
+  uint32_t end = 0;
+  for (int w = 0; w < st.n; w++) end = max<uint32_t>(end, st.waves[w].t + st.waves[w].count * st.waves[w].gap);
+  return end;
 }
 
-void moverInimigos() {
-  int d = dificuldade();
-  for (auto &e : inim) {
-    if (!e.vivo) continue;
+void moveEnemies() {
+  int d = difficulty();
+  for (auto &e : enemies) {
+    if (!e.alive) continue;
     e.t++;
-    if (e.piscar) e.piscar--;
-    e.x -= TIPOS[e.tipo].vel + d * 2;
-    switch (e.tipo) {
-      case T_ASA: e.y = e.baseY + FX(ONDA_SENO[(e.t * 2) & 31]); break;
-      case T_CARGUEIRO:
-        if (e.t % max(30, 70 - d * 6) == 20) tiroInimigo((e.x >> 4) - 1, (e.y >> 4) + 2, -1.4f - d * 0.1f, 0);
+    if (e.blink) e.blink--;
+    e.x -= TYPES[e.type].speed + d * 2;
+    switch (e.type) {
+      case E_WING: e.y = e.baseY + FX(SINE[(e.t * 2) & 31]); break;
+      case E_FREIGHTER:
+        if (e.t % max(30, 70 - d * 6) == 20) enemyFire((e.x >> 4) - 1, (e.y >> 4) + 2, -1.4f - d * 0.1f, 0);
         break;
-      case T_INTERCEPTADOR:
-        if ((e.x >> 4) < 64) {
-          int alvo = FX(naveY + 1), passo = FX(0.5);
-          if (e.y < alvo) e.y += min(passo, alvo - e.y); else e.y -= min(passo, e.y - alvo);
+      case E_INTERCEPTOR:
+        if ((e.x >> 4) < LW - 16) {
+          int target = FX(shipY + 1), step = FX(0.5);
+          if (e.y < target) e.y += min(step, target - e.y); else e.y -= min(step, e.y - target);
         }
         break;
-      case T_PESADA:
-        if (e.t % max(28, 55 - d * 4) == 25) tiroMirado((e.x >> 4) - 1, (e.y >> 4) + 3, 1.3f + d * 0.08f);
+      case E_GUNSHIP:
+        if (e.t % max(28, 55 - d * 4) == 25) aimedFire((e.x >> 4) - 1, (e.y >> 4) + 3, 1.3f + d * 0.08f);
         break;
     }
-    if ((e.x >> 4) < -8) e.vivo = false;
+    if ((e.x >> 4) < -8) e.alive = false;
   }
 }
 
-void atingirInimigo(Inimigo &e, int dano) {
-  if (dano >= e.hp) {
-    e.vivo = false;
-    explodir(e.x >> 4, e.y >> 4);
-    ganharPontos(TIPOS[e.tipo].pontos);
-    strikeSom(220, 50);
-    if (++mortes % 10 == 0 && !item.vivo) { item.vivo = true; item.x = e.x; item.y = e.y >> 4; item.tipo = (mortes / 10) % 3; }
+void hitEnemy(Enemy &e, int damage) {
+  if (damage >= e.hp) {
+    e.alive = false;
+    explode(e.x >> 4, e.y >> 4);
+    addScore(TYPES[e.type].points);
+    sound(220, 50);
+    if (++kills % 10 == 0 && !pickup.alive) {
+      pickup.alive = true; pickup.x = e.x; pickup.y = e.y >> 4; pickup.type = (kills / 10) % 3;
+    }
   } else {
-    e.hp -= dano;
-    e.piscar = 4;
+    e.hp -= damage;
+    e.blink = 4;
   }
 }
 
-void atingirChefe(int dano) {
-  if (!chefe.ativo || chefe.entrando) return;
-  chefe.hp -= dano;
-  chefe.piscar = 4;
-  if (chefe.hp <= 0) {
-    chefe.ativo = false;
-    const Spr &s = *CHEFES[chefe.spr];
-    for (int i = 0; i < 10; i++) explodir((chefe.x >> 4) + random(s.w * CHEFE_ESC - 4), (chefe.y >> 4) + random(s.h * CHEFE_ESC - 4));
-    ganharPontos(100 * (fase + 1) * (volta + 1));
-    strikeSom(150, 400);
+void hitBoss(int damage) {
+  if (!boss.active || boss.entering) return;
+  boss.hp -= damage;
+  boss.blink = 4;
+  if (boss.hp <= 0) {
+    boss.active = false;
+    const Sprite &s = *BOSSES[boss.sprite];
+    for (int i = 0; i < 10; i++)
+      explode((boss.x >> 4) + random(s.w * BOSS_SCALE - 4), (boss.y >> 4) + random(s.h * BOSS_SCALE - 4));
+    addScore(100 * (stage + 1) * (lap + 1));
+    sound(150, 400);
   }
 }
 
-int chaoChefe() { return LH - (FASES[fase].terreno ? 9 : 0) - CHEFES[chefe.spr]->h * CHEFE_ESC; }
+int bossFloor() { return LH - (STAGES[stage].ground ? 9 : 0) - BOSSES[boss.sprite]->h * BOSS_SCALE; }
 
-void iniciarChefe() {
-  chefe.ativo = true; chefe.entrando = true;
-  chefe.spr = fase % 3;
-  chefe.x = FX(LW);
-  chefe.y = FX((TOPO + chaoChefe()) / 2);
-  chefe.vy = FX(0.4 + dificuldade() * 0.06);
-  chefe.hpMax = chefe.hp = 25 + 10 * dificuldade();
-  chefe.t = 0; chefe.piscar = 0;
+void startBoss() {
+  boss.active = true; boss.entering = true;
+  boss.sprite = stage % 3;
+  boss.x = FX(LW);
+  boss.y = FX((TOP + bossFloor()) / 2);
+  boss.vy = FX(0.4 + difficulty() * 0.06);
+  boss.maxHp = boss.hp = 25 + 10 * difficulty();
+  boss.t = 0; boss.blink = 0;
 }
 
-void moverChefe() {
-  if (!chefe.ativo) return;
-  const Spr &s = *CHEFES[chefe.spr];
-  if (chefe.piscar) chefe.piscar--;
-  if (chefe.entrando) {
-    chefe.x -= FX(0.5);
-    if ((chefe.x >> 4) <= LW - s.w * CHEFE_ESC - 3) chefe.entrando = false;
+void moveBoss() {
+  if (!boss.active) return;
+  const Sprite &s = *BOSSES[boss.sprite];
+  if (boss.blink) boss.blink--;
+  if (boss.entering) {
+    boss.x -= FX(0.5);
+    if ((boss.x >> 4) <= LW - s.w * BOSS_SCALE - 3) boss.entering = false;
     return;
   }
-  chefe.t++;
-  // a cada terco da vida o chefe muda de ataque e fica mais rapido
-  int etapa = chefe.hp * 3 > chefe.hpMax * 2 ? 0 : chefe.hp * 3 > chefe.hpMax ? 1 : 2;
-  int vy = etapa == 2 ? chefe.vy * 2 : chefe.vy;
-  chefe.y += chefe.vy > 0 ? abs(vy) : -abs(vy);
-  if ((chefe.y >> 4) <= TOPO) { chefe.y = FX(TOPO); chefe.vy = abs(chefe.vy); }
-  if ((chefe.y >> 4) >= chaoChefe()) { chefe.y = FX(chaoChefe()); chefe.vy = -abs(chefe.vy); }
+  boss.t++;
+  // every third of its health the boss switches attack and speeds up
+  int phase = boss.hp * 3 > boss.maxHp * 2 ? 0 : boss.hp * 3 > boss.maxHp ? 1 : 2;
+  int vy = phase == 2 ? boss.vy * 2 : boss.vy;
+  boss.y += boss.vy > 0 ? abs(vy) : -abs(vy);
+  if ((boss.y >> 4) <= TOP) { boss.y = FX(TOP); boss.vy = abs(boss.vy); }
+  if ((boss.y >> 4) >= bossFloor()) { boss.y = FX(bossFloor()); boss.vy = -abs(boss.vy); }
 
-  int d = dificuldade();
-  int bx = (chefe.x >> 4) - 1, by = (chefe.y >> 4) + s.h * CHEFE_ESC / 2;
-  float vel = 1.2f + d * 0.12f;
-  if (etapa == 0 && chefe.t % max(24, 48 - d * 4) == 0) tiroMirado(bx, by, vel);
-  if (etapa == 1 && chefe.t % max(26, 44 - d * 3) == 0) {
-    tiroInimigo(bx, by, -vel, -0.5f); tiroInimigo(bx, by, -vel, 0); tiroInimigo(bx, by, -vel, 0.5f);
+  int d = difficulty();
+  int bx = (boss.x >> 4) - 1, by = (boss.y >> 4) + s.h * BOSS_SCALE / 2;
+  float speed = 1.2f + d * 0.12f;
+  if (phase == 0 && boss.t % max(24, 48 - d * 4) == 0) aimedFire(bx, by, speed);
+  if (phase == 1 && boss.t % max(26, 44 - d * 3) == 0) {
+    enemyFire(bx, by, -speed, -0.5f); enemyFire(bx, by, -speed, 0); enemyFire(bx, by, -speed, 0.5f);
   }
-  if (etapa == 2) {
-    int ciclo = chefe.t % max(36, 56 - d * 3);
-    if (ciclo == 0 || ciclo == 5 || ciclo == 10) tiroMirado(bx, by, vel + 0.3f);
-    if (ciclo == 24) { tiroInimigo(bx, by - 3, -vel, -0.6f); tiroInimigo(bx, by + 3, -vel, 0.6f); }
+  if (phase == 2) {
+    int cycle = boss.t % max(36, 56 - d * 3);
+    if (cycle == 0 || cycle == 5 || cycle == 10) aimedFire(bx, by, speed + 0.3f);
+    if (cycle == 24) { enemyFire(bx, by - 3, -speed, -0.6f); enemyFire(bx, by + 3, -speed, 0.6f); }
   }
 }
 
-bool bateNoChefe(int x, int y, int w, int h) {
-  if (!chefe.ativo) return false;
-  const Spr &s = *CHEFES[chefe.spr];
-  return sobrepoe(x, y, w, h, chefe.x >> 4, chefe.y >> 4, s.w * CHEFE_ESC, s.h * CHEFE_ESC);
+bool hitsBoss(int x, int y, int w, int h) {
+  if (!boss.active) return false;
+  const Sprite &s = *BOSSES[boss.sprite];
+  return overlap(x, y, w, h, boss.x >> 4, boss.y >> 4, s.w * BOSS_SCALE, s.h * BOSS_SCALE);
 }
 
-void moverTiros() {
-  for (auto &t : tiros) {
-    if (!t.vivo) continue;
-    t.x += t.vx;
-    int x = t.x >> 4, y = t.y >> 4;
-    if (x >= LW) { t.vivo = false; continue; }
-    for (auto &e : inim) {
-      if (!e.vivo) continue;
-      const Spr &s = sprInimigo(e);
-      if (sobrepoe(x, y, 2, 1, e.x >> 4, e.y >> 4, s.w, s.h)) { atingirInimigo(e, 1); t.vivo = false; break; }
+void moveShots() {
+  for (auto &s : shots) {
+    if (!s.alive) continue;
+    s.x += s.vx;
+    int x = s.x >> 4, y = s.y >> 4;
+    if (x >= LW) { s.alive = false; continue; }
+    for (auto &e : enemies) {
+      if (!e.alive) continue;
+      const Sprite &sp = enemySprite(e);
+      if (overlap(x, y, 2, 1, e.x >> 4, e.y >> 4, sp.w, sp.h)) { hitEnemy(e, 1); s.alive = false; break; }
     }
-    if (t.vivo && bateNoChefe(x, y, 2, 1)) { atingirChefe(1); t.vivo = false; }
+    if (s.alive && hitsBoss(x, y, 2, 1)) { hitBoss(1); s.alive = false; }
   }
-  for (auto &t : tirosInim) {
-    if (!t.vivo) continue;
-    t.x += t.vx; t.y += t.vy;
-    int x = t.x >> 4, y = t.y >> 4;
-    if (x < -2 || y <= TOPO || y >= LH) t.vivo = false;
+  for (auto &s : enemyShots) {
+    if (!s.alive) continue;
+    s.x += s.vx; s.y += s.vy;
+    int x = s.x >> 4, y = s.y >> 4;
+    if (x < -2 || y <= TOP || y >= LH) s.alive = false;
   }
 }
 
-void usarEspecial() {
-  if (especial.ativo || municao <= 0) return;
-  municao--;
-  especial.ativo = true; especial.t = 0;
-  especial.x = FX(naveX + 7); especial.y = naveY + 2;
-  strikeSom(arma == ARMA_LASER ? 1200 : 600, 120);
+void fireSpecial() {
+  if (special.active || ammo <= 0) return;
+  ammo--;
+  special.active = true; special.t = 0;
+  special.x = FX(shipX + 7); special.y = shipY + 2;
+  sound(weapon == W_LASER ? 1200 : 600, 120);
 }
 
-void moverEspecial() {
-  if (!especial.ativo) return;
-  especial.t++;
-  if (arma == ARMA_MISSIL) {
-    // atravessa os inimigos comuns; no chefe explode
-    especial.x += FX(2.5);
-    int x = especial.x >> 4, y = especial.y;
-    for (auto &e : inim) {
-      if (!e.vivo) continue;
-      const Spr &s = sprInimigo(e);
-      if (sobrepoe(x - 1, y, 6, 2, e.x >> 4, e.y >> 4, s.w, s.h)) atingirInimigo(e, 5);
+void moveSpecial() {
+  if (!special.active) return;
+  special.t++;
+  if (weapon == W_MISSILE) {
+    // goes through small enemies, blows up on the boss
+    special.x += FX(2.5);
+    int x = special.x >> 4, y = special.y;
+    for (auto &e : enemies) {
+      if (!e.alive) continue;
+      const Sprite &s = enemySprite(e);
+      if (overlap(x - 1, y, 6, 2, e.x >> 4, e.y >> 4, s.w, s.h)) hitEnemy(e, 5);
     }
-    if (bateNoChefe(x - 1, y, 6, 2)) { atingirChefe(6); explodir(x, y - 2); especial.ativo = false; }
-    if (x >= LW) especial.ativo = false;
-  } else if (arma == ARMA_LASER) {
-    // raio na linha da nave por 10 passos
-    int y = naveY + 1;
-    for (auto &e : inim) {
-      if (!e.vivo) continue;
-      const Spr &s = sprInimigo(e);
-      if (sobrepoe(naveX + 7, y, LW, 2, e.x >> 4, e.y >> 4, s.w, s.h)) atingirInimigo(e, 9);
+    if (hitsBoss(x - 1, y, 6, 2)) { hitBoss(6); explode(x, y - 2); special.active = false; }
+    if (x >= LW) special.active = false;
+  } else if (weapon == W_LASER) {
+    int y = shipY + 1;
+    for (auto &e : enemies) {
+      if (!e.alive) continue;
+      const Sprite &s = enemySprite(e);
+      if (overlap(shipX + 7, y, LW, 2, e.x >> 4, e.y >> 4, s.w, s.h)) hitEnemy(e, 9);
     }
-    if (bateNoChefe(naveX + 7, y, LW, 2)) atingirChefe(1);
-    if (especial.t >= 10) especial.ativo = false;
+    if (hitsBoss(shipX + 7, y, LW, 2)) hitBoss(1);
+    if (special.t >= 10) special.active = false;
   } else {
-    // parede que avanca apagando inimigos e tiros
-    especial.x += FX(2);
-    int x = especial.x >> 4, y0 = especial.y - 20;
-    for (auto &e : inim) {
-      if (!e.vivo) continue;
-      const Spr &s = sprInimigo(e);
-      if (sobrepoe(x, y0, 2, 41, e.x >> 4, e.y >> 4, s.w, s.h)) atingirInimigo(e, 9);
+    // a wall that sweeps enemies and bullets away
+    special.x += FX(2);
+    int x = special.x >> 4, y0 = special.y - 20;
+    for (auto &e : enemies) {
+      if (!e.alive) continue;
+      const Sprite &s = enemySprite(e);
+      if (overlap(x, y0, 2, 41, e.x >> 4, e.y >> 4, s.w, s.h)) hitEnemy(e, 9);
     }
-    for (auto &t : tirosInim)
-      if (t.vivo && sobrepoe(x - 1, y0, 4, 41, t.x >> 4, t.y >> 4, 1, 1)) t.vivo = false;
-    if (bateNoChefe(x, y0, 2, 41)) { atingirChefe(8); especial.ativo = false; }
-    if (x >= LW) especial.ativo = false;
+    for (auto &s : enemyShots)
+      if (s.alive && overlap(x - 1, y0, 4, 41, s.x >> 4, s.y >> 4, 1, 1)) s.alive = false;
+    if (hitsBoss(x, y0, 2, 41)) { hitBoss(8); special.active = false; }
+    if (x >= LW) special.active = false;
   }
 }
 
-void pegarItem() {
-  if (!item.vivo) return;
-  item.x -= FX(0.5);
-  if ((item.x >> 4) < -5) { item.vivo = false; return; }
-  if (sobrepoe(naveX, naveY, 7, 5, item.x >> 4, item.y, 5, 5)) {
-    if (item.tipo == arma) municao = min(99, municao + 3);
-    else { arma = item.tipo; municao = 3; }
-    item.vivo = false;
-    ganharPontos(10);
-    strikeSom(1500, 80);
+void movePickup() {
+  if (!pickup.alive) return;
+  pickup.x -= FX(0.5);
+  if ((pickup.x >> 4) < -5) { pickup.alive = false; return; }
+  if (overlap(shipX, shipY, 7, 5, pickup.x >> 4, pickup.y, 5, 5)) {
+    if (pickup.type == weapon) ammo = min(99, ammo + 3);
+    else { weapon = pickup.type; ammo = 3; }
+    pickup.alive = false;
+    addScore(10);
+    sound(1500, 80);
   }
 }
 
-void perderVida() {
-  explodir(naveX + 1, naveY);
-  strikeSom(110, 350);
-  vidas--;
-  invencivel = 50;
-  naveX = 4; naveY = (TOPO + LH) / 2 - 4;
+void loseLife() {
+  explode(shipX + 1, shipY);
+  sound(110, 350);
+  lives--;
+  invincible = 50;
+  shipX = 4; shipY = (TOP + LH) / 2 - 4;
 }
 
-void verificarNave() {
-  if (invencivel) { invencivel--; return; }
-  int hx = naveX + 1, hy = naveY + 1, hw = 5, hh = 3;   // hitbox um pouco menor que o desenho
-  for (auto &t : tirosInim)
-    if (t.vivo && sobrepoe(hx, hy, hw, hh, (t.x >> 4) - 1, t.y >> 4, 2, 1)) { t.vivo = false; perderVida(); return; }
-  for (auto &e : inim) {
-    if (!e.vivo) continue;
-    const Spr &s = sprInimigo(e);
-    if (sobrepoe(hx, hy, hw, hh, e.x >> 4, e.y >> 4, s.w, s.h)) { atingirInimigo(e, 99); perderVida(); return; }
+void checkShip() {
+  if (invincible) { invincible--; return; }
+  int hx = shipX + 1, hy = shipY + 1, hw = 5, hh = 3;
+  for (auto &s : enemyShots)
+    if (s.alive && overlap(hx, hy, hw, hh, (s.x >> 4) - 1, s.y >> 4, 2, 1)) { s.alive = false; loseLife(); return; }
+  for (auto &e : enemies) {
+    if (!e.alive) continue;
+    const Sprite &s = enemySprite(e);
+    if (overlap(hx, hy, hw, hh, e.x >> 4, e.y >> 4, s.w, s.h)) { hitEnemy(e, 99); loseLife(); return; }
   }
-  if (bateNoChefe(hx, hy, hw, hh)) { perderVida(); return; }
-  if (FASES[fase].terreno)
-    for (int x = naveX; x < naveX + 7; x++)
-      if (naveY + 4 >= LH - alturaTerreno(scroll + x)) { perderVida(); return; }
+  if (hitsBoss(hx, hy, hw, hh)) { loseLife(); return; }
+  if (STAGES[stage].ground)
+    for (int x = shipX; x < shipX + 7; x++)
+      if (shipY + 4 >= LH - groundHeight(scroll + x)) { loseLife(); return; }
 }
 
-void moverNave() {
-  if (strikeApertado(B_CIMA))  naveY--;
-  if (strikeApertado(B_BAIXO)) naveY++;
-  if (strikeApertado(B_ESQ))   naveX--;
-  if (strikeApertado(B_DIR))   naveX++;
-  naveX = constrain(naveX, 0, LW - 7);
-  naveY = constrain(naveY, TOPO + 1, LH - 5);
+void moveShip() {
+  if (btnHeld(BTN_UP))    shipY--;
+  if (btnHeld(BTN_DOWN))  shipY++;
+  if (btnHeld(BTN_LEFT))  shipX--;
+  if (btnHeld(BTN_RIGHT)) shipX++;
+  shipX = constrain(shipX, 0, LW - 7);
+  shipY = constrain(shipY, TOP + 1, LH - 5);
 
-  if (cadencia) cadencia--;
-  if (strikeApertado(B_TIRO) && !cadencia) {
-    for (auto &t : tiros) if (!t.vivo) {
-      t = {true, (int16_t)FX(naveX + 7), (int16_t)FX(naveY + 2), (int16_t)FX(3), 0};
-      cadencia = 5;
-      strikeSom(2400, 6);
+  if (cooldown) cooldown--;
+  if (btnHeld(BTN_A) && !cooldown) {
+    for (auto &s : shots) if (!s.alive) {
+      s = {true, (int16_t)FX(shipX + 7), (int16_t)FX(shipY + 2), (int16_t)FX(3), 0};
+      cooldown = 5;
+      sound(2400, 6);
       break;
     }
   }
-  if (strikeApertou(B_ESPECIAL)) usarEspecial();
+  if (btnPressed(BTN_B)) fireSpecial();
 }
 
-void moverExplosoes() { for (auto &e : expl) if (e.viva && ++e.t >= 8) e.viva = false; }
+void moveBooms() { for (auto &b : booms) if (b.alive && ++b.t >= 8) b.alive = false; }
 
-// ---------------------------------------------------------------- telas
+// ---------------------------------------------------------------- screens
 
-void esperarPasso(uint32_t &proximo) {
-  strikeTick();
-  int32_t falta = (int32_t)(proximo - millis());
-  if (falta > 0) delay(falta);
-  proximo = max<uint32_t>(proximo + TICK_MS, (uint32_t)millis());
+void waitTick(uint32_t &next) {
+  GAME_IDLE();
+  int32_t left = (int32_t)(next - millis());
+  if (left > 0) delay(left);
+  next = max<uint32_t>(next + TICK_MS, (uint32_t)millis());
 }
 
-void esperarMs(int ms) {
-  uint32_t ate = millis() + ms;
-  while ((int32_t)(ate - millis()) > 0) { strikeTick(); delay(15); }
+void waitMs(int ms) {
+  uint32_t until = millis() + ms;
+  while ((int32_t)(until - millis()) > 0) { GAME_IDLE(); delay(15); }
 }
 
-void caixa(const char *l1, const char *l2) {
-  for (int y = MEIO + 17; y < MEIO + 36; y++)
-    for (int x = 6; x < LW - 6; x++) px(x, y, y == MEIO + 17 || y == MEIO + 35 || x == 6 || x == LW - 7);
-  textoCentro(MEIO + 20, l1);
-  if (l2) textoCentro(MEIO + 28, l2);
+void messageBox(const char *line1, const char *line2) {
+  for (int y = MIDDLE + 17; y < MIDDLE + 36; y++)
+    for (int x = 6; x < LW - 6; x++) px(x, y, y == MIDDLE + 17 || y == MIDDLE + 35 || x == 6 || x == LW - 7);
+  textCenter(MIDDLE + 20, line1);
+  if (line2) textCenter(MIDDLE + 28, line2);
 }
 
-void mostrarFase() {
+void showStage() {
   char t[12];
-  snprintf(t, sizeof(t), "FASE %d", fase + 1);
-  uint32_t proximo = millis();
+  snprintf(t, sizeof(t), "STAGE %d", stage + 1);
+  uint32_t next = millis();
   for (int i = 0; i < 40; i++) {
-    tick++; moverEstrelas();
-    limpar(); desenharCenario(); desenharPlacar();
-    textoCentro(MEIO + 20, t, 2);
-    enviarTela();
-    esperarPasso(proximo);
+    tick++; moveStars();
+    clear(); drawScenery(); drawHud();
+    textCenter(MIDDLE + 20, t, 2);
+    flush();
+    waitTick(next);
   }
 }
 
-void pausa() {
-  caixa("PAUSA", nullptr);
-  enviarTela();
-  strikeEsquecer();
-  while (!strikeApertou(B_PAUSA)) { strikeTick(); delay(15); }
-  strikeEsquecer();
+void pauseGame() {
+  messageBox("PAUSE", nullptr);
+  flush();
+  btnClear();
+  while (!btnPressed(BTN_START)) { GAME_IDLE(); delay(15); }
+  btnClear();
 }
 
-// Uma fase inteira, com chefe no fim. Devolve false se acabaram as vidas.
-bool jogarFase() {
-  memset(inim, 0, sizeof(inim)); memset(tiros, 0, sizeof(tiros));
-  memset(tirosInim, 0, sizeof(tirosInim)); memset(expl, 0, sizeof(expl));
-  especial.ativo = false; item.vivo = false; chefe.ativo = false;
-  naveX = 4; naveY = (TOPO + LH) / 2 - 4; invencivel = 0; cadencia = 0;
+// One stage with its boss at the end. Returns false when out of lives.
+bool playStage() {
+  memset(enemies, 0, sizeof(enemies)); memset(shots, 0, sizeof(shots));
+  memset(enemyShots, 0, sizeof(enemyShots)); memset(booms, 0, sizeof(booms));
+  special.active = false; pickup.alive = false; boss.active = false;
+  shipX = 4; shipY = (TOP + LH) / 2 - 4; invincible = 0; cooldown = 0;
   tick = 0; scroll = 0;
-  mostrarFase();
+  showStage();
   tick = 0;
-  uint32_t fim = fimDasOndas();
-  bool chefeVeio = false;
-  int depoisDoChefe = -1;
-  uint32_t proximo = millis();
-  strikeEsquecer();
+  uint32_t end = lastWaveTick();
+  bool bossCame = false;
+  int afterBoss = -1;
+  uint32_t next = millis();
+  btnClear();
 
   for (;;) {
-    if (strikeApertou(B_PAUSA)) { pausa(); proximo = millis(); }
+    if (btnPressed(BTN_START)) { pauseGame(); next = millis(); }
     tick++;
-    if (FASES[fase].terreno && (tick & 1)) scroll++;
-    moverEstrelas();
-    if (!chefeVeio) soltarInimigos();
-    moverNave();
-    moverInimigos();
-    moverChefe();
-    moverTiros();
-    moverEspecial();
-    pegarItem();
-    moverExplosoes();
-    if (vidas > 0) verificarNave();
+    if (STAGES[stage].ground && (tick & 1)) scroll++;
+    moveStars();
+    if (!bossCame) spawnEnemies();
+    moveShip();
+    moveEnemies();
+    moveBoss();
+    moveShots();
+    moveSpecial();
+    movePickup();
+    moveBooms();
+    if (lives > 0) checkShip();
 
-    if (!chefeVeio && tick > fim + 60) {
-      bool vazio = true;
-      for (auto &e : inim) if (e.vivo) vazio = false;
-      if (vazio) { iniciarChefe(); chefeVeio = true; strikeSom(400, 300); }
+    if (!bossCame && tick > end + 60) {
+      bool empty = true;
+      for (auto &e : enemies) if (e.alive) empty = false;
+      if (empty) { startBoss(); bossCame = true; sound(400, 300); }
     }
-    if (chefeVeio && !chefe.ativo && depoisDoChefe < 0) depoisDoChefe = 50;
-    desenharTudo();
-    enviarTela();
+    if (bossCame && !boss.active && afterBoss < 0) afterBoss = 50;
+    drawAll();
+    flush();
 
-    if (vidas <= 0) {
-      for (int i = 0; i < 20; i++) { moverExplosoes(); desenharTudo(); enviarTela(); esperarPasso(proximo); }
+    if (lives <= 0) {
+      for (int i = 0; i < 20; i++) { moveBooms(); drawAll(); flush(); waitTick(next); }
       return false;
     }
-    if (depoisDoChefe > 0 && --depoisDoChefe == 0) return true;
-    esperarPasso(proximo);
+    if (afterBoss > 0 && --afterBoss == 0) return true;
+    waitTick(next);
   }
 }
 
-void faseCompleta() {
-  int bonus = 50 * (fase + 1);
-  ganharPontos(bonus);
-  limpar(); desenharPlacar();
+void stageClear() {
+  int bonus = 50 * (stage + 1);
+  addScore(bonus);
+  clear(); drawHud();
   char b[16]; snprintf(b, sizeof(b), "BONUS %d", bonus);
-  caixa("FASE COMPLETA", b);
-  enviarTela();
-  strikeSom(880, 120); esperarMs(150); strikeSom(1320, 200);
-  esperarMs(2000);
+  messageBox("STAGE CLEAR", b);
+  flush();
+  sound(880, 120); waitMs(150); sound(1320, 200);
+  waitMs(2000);
 }
 
-void telaVitoria() {
-  limpar(); desenharPlacar();
-  caixa("VOCE VENCEU!", "MAIS DIFICIL...");
-  enviarTela();
-  esperarMs(3000);
+void victory() {
+  clear(); drawHud();
+  messageBox("YOU WIN!", "NOW HARDER...");
+  flush();
+  waitMs(3000);
 }
 
-void fimDeJogo() {
-  bool novo = pontos > recorde;
-  if (novo) { recorde = pontos; prefs.putLong("strikeRec", recorde); }
-  char b[16]; snprintf(b, sizeof(b), "%05ld", pontos);
-  limpar(); desenharPlacar();
-  caixa("FIM DE JOGO", novo ? "NOVO RECORDE!" : b);
-  enviarTela();
-  esperarMs(800);
-  strikeEsquecer();
-  while (!strikeApertou(B_TIRO) && !strikeApertou(B_PAUSA)) { strikeTick(); delay(15); }
+void gameOver() {
+  bool record = score > best;
+  if (record) { best = score; prefs.putLong("best", best); }
+  char b[16]; snprintf(b, sizeof(b), "%05ld", score);
+  clear(); drawHud();
+  messageBox("GAME OVER", record ? "NEW RECORD!" : b);
+  flush();
+  waitMs(800);
+  btnClear();
+  while (!btnPressed(BTN_A) && !btnPressed(BTN_START)) { GAME_IDLE(); delay(15); }
 }
 
-// ---------------------------------------------------------------- abertura
+// ---------------------------------------------------------------- title
 
-// Letras grossas do nome (7 de altura), desenhadas em dobro e inclinadas
-struct LetraGrande { char c; uint8_t w; const char *d; };
-const LetraGrande LETRAS_NOME[] = {
+// Bold 7 px tall letters, drawn double size and slanted
+struct BigLetter { char c; uint8_t w; const char *d; };
+const BigLetter BIG_LETTERS[] = {
   {'S', 5, ".XXXX" "XX..." "XX..." ".XXX." "...XX" "...XX" "XXXX."},
   {'P', 5, "XXXX." "XX.XX" "XX.XX" "XXXX." "XX..." "XX..." "XX..."},
   {'A', 5, ".XXX." "XX.XX" "XX.XX" "XXXXX" "XX.XX" "XX.XX" "XX.XX"},
@@ -786,85 +771,84 @@ const LetraGrande LETRAS_NOME[] = {
   {'K', 5, "XX.XX" "XX.XX" "XXXX." "XXX.." "XXXX." "XX.XX" "XX.XX"},
 };
 
-const LetraGrande *letraGrande(char c) {
-  for (auto &l : LETRAS_NOME) if (l.c == c) return &l;
+const BigLetter *bigLetter(char c) {
+  for (auto &l : BIG_LETTERS) if (l.c == c) return &l;
   return nullptr;
 }
 
-int larguraNome(const char *s) {
+int bigWidth(const char *s) {
   int w = 0;
-  for (; *s; s++) { const LetraGrande *l = letraGrande(*s); if (l) w += l->w * 2 + 2; }
-  return w - 2 + 3;   // +3 da inclinacao
+  for (; *s; s++) { const BigLetter *l = bigLetter(*s); if (l) w += l->w * 2 + 2; }
+  return w - 2 + 3;
 }
 
-// Escreve apagando pixels (o fundo da abertura e escuro)
-void nomeInclinado(int y, const char *s) {
-  int x = (LW - larguraNome(s)) / 2;
+// Light letters on the dark title background
+void slantedTitle(int y, const char *s) {
+  int x = (LW - bigWidth(s)) / 2;
   for (; *s; s++) {
-    const LetraGrande *l = letraGrande(*s);
+    const BigLetter *l = bigLetter(*s);
     if (!l) continue;
     for (int r = 0; r < 7; r++)
       for (int c = 0; c < l->w; c++)
         if (l->d[r * l->w + c] == 'X')
           for (int j = 0; j < 2; j++) {
-            int yy = r * 2 + j, inclina = (13 - yy) / 4;
-            px(x + c * 2 + inclina, y + yy, 0);
-            px(x + c * 2 + 1 + inclina, y + yy, 0);
+            int yy = r * 2 + j, slant = (13 - yy) / 4;
+            px(x + c * 2 + slant, y + yy, 0);
+            px(x + c * 2 + 1 + slant, y + yy, 0);
           }
     x += l->w * 2 + 2;
   }
 }
 
-void telaTitulo() {
-  iniciarEstrelas();
-  uint32_t proximo = millis();
-  int naveTX = -8;
-  strikeEsquecer();
+void titleScreen() {
+  initStars();
+  uint32_t next = millis();
+  int top = (LH - 60) / 2;
+  int sx = -8;
+  btnClear();
   for (tick = 0;; tick++) {
-    moverEstrelas();
-    memset(fb, 1, sizeof(fb));                       // fundo escuro
-    for (auto &s : estrelas) px(s.x, s.y, 0);
-    nomeInclinado(MEIO - 10, "SPACE");
-    nomeInclinado(MEIO + 7, "STRIKE");
-    naveTX = naveTX > LW ? -8 : naveTX + 1;
-    desenhar(NAVE, naveTX, MEIO + 30, 0);
-    if ((tick / 12) & 1) textoCentro(MEIO + 44, STRIKE_TXT_JOGAR, 1, 0);
-    else { char r[16]; snprintf(r, sizeof(r), "REC %05ld", recorde); textoCentro(MEIO + 44, r, 1, 0); }
-    enviarTela();
-    if (strikeApertou(B_TIRO)) { strikeSom(1000, 80); return; }
-    esperarPasso(proximo);
+    moveStars();
+    memset(fb, 1, sizeof(fb));
+    for (auto &s : stars) px(s.x, s.y, 0);
+    slantedTitle(top, "SPACE");
+    slantedTitle(top + 17, "STRIKE");
+    sx = sx > LW ? -8 : sx + 1;
+    draw(SHIP, sx, top + 40, 0);
+    if ((tick / 12) & 1) textCenter(top + 54, PLAY_TEXT, 1, 0);
+    else { char r[16]; snprintf(r, sizeof(r), "BEST %05ld", best); textCenter(top + 54, r, 1, 0); }
+    flush();
+    if (btnPressed(BTN_A)) { sound(1000, 80); return; }
+    waitTick(next);
   }
 }
 
-// Prepara as cores e a moldura da tela (chamar uma vez antes de jogar)
-void iniciarTela() {
-  C_FUNDO       = tft.color565(170, 200, 150);
-  C_GRADE       = tft.color565(156, 186, 136);
-  C_PIXEL       = tft.color565(24, 36, 24);
-  C_PIXEL_GRADE = tft.color565(60, 76, 54);
-  STRIKE_TRAVA();
+void initScreen() {
+  C_BG         = tft.color565(170, 200, 150);
+  C_GRID       = tft.color565(156, 186, 136);
+  C_PIXEL      = tft.color565(24, 36, 24);
+  C_PIXEL_GRID = tft.color565(60, 76, 54);
+  SCREEN_LOCK();
   tft.fillScreen(tft.color565(12, 16, 12));
-  tft.fillRect(0, max(0, OY - 6), LW * ESC, min(320, LH * ESC + 12), C_FUNDO);
-  STRIKE_SOLTA();
-  memset(fbAnt, 2, sizeof(fbAnt));   // forca desenhar tudo na primeira vez
+  tft.fillRect(0, max(0, OY - 6), SCREEN_W, min(SCREEN_H, LH * SCALE + 12), C_BG);
+  SCREEN_UNLOCK();
+  memset(shown, 2, sizeof(shown));
 }
 
-// Roda o jogo pra sempre (titulo -> partida -> fim de jogo -> titulo...)
-void jogar() {
-  iniciarTela();
-  recorde = prefs.getLong("strikeRec", 0);
+void play() {
+  initScreen();
+  best = prefs.getLong("best", 0);
   randomSeed(esp_random());
   for (;;) {
-    telaTitulo();
-    fase = 0; volta = 0; pontos = 0; vidas = 3; mortes = 0;
-    arma = ARMA_MISSIL; municao = 3;
-    iniciarEstrelas();
+    titleScreen();
+    stage = 0; lap = 0; score = 0; lives = 3; kills = 0;
+    weapon = W_MISSILE; ammo = 3;
+    initStars();
     for (;;) {
-      if (!jogarFase()) break;
-      faseCompleta();
-      if (++fase >= N_FASES) { telaVitoria(); fase = 0; volta++; }
+      if (!playStage()) break;
+      stageClear();
+      if (++stage >= N_STAGES) { victory(); stage = 0; lap++; }
     }
-    fimDeJogo();
+    gameOver();
   }
 }
 
