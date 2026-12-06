@@ -1,8 +1,8 @@
 # nokia-games-esp32
 
-Tiny games for the ESP32 that feel like the phones we carried around in the early 2000s: chunky pixels, a green screen and "just one more round" before bed.
+Nokia phone games, adapted for the ESP32.
 
-> Fan project, not affiliated with Nokia. Every game, drawing and line of code here is original.
+> Fan project, with no connection to Nokia. Every game, drawing and line of code here is original.
 
 [Leia em português](README.pt-BR.md)
 
@@ -15,7 +15,7 @@ Tiny games for the ESP32 that feel like the phones we carried around in the earl
   <img src="images/snake.gif" width="240" alt="SNAKE gameplay">
 </p>
 
-You know this one: eat, grow, and don't bite the wall or yourself. Nine speed levels, and your best score stays saved on the board.
+Nine speed levels, and your best score is saved.
 
 ### [SPACE STRIKE](space-strike/)
 
@@ -25,7 +25,7 @@ You know this one: eat, grow, and don't bite the wall or yourself. Nine speed le
   <img src="images/space-strike-boss.png" width="240" alt="SPACE STRIKE boss fight">
 </p>
 
-Your little ship against waves of enemy ships, with a giant octopus waiting at the end of every stage. Hold **A** to shoot. **B** fires whatever you picked up last: a missile, a laser or a wall that sweeps the screen. Five stages, and once you beat them it all starts again, a bit faster.
+Your small ship against waves of enemy ships, with a giant octopus waiting at the end of every stage. Hold **A** to shoot. **B** fires the last item you collected: a missile, a laser or a wall that sweeps the screen.
 
 ### [BOUNCY BALL](bouncy-ball/)
 
@@ -39,7 +39,7 @@ Roll and jump through brick levels. Grab every gold ring to open the exit, and k
 ## What you need
 
 - An **ESP32** (a regular DevKit or an ESP32-S3)
-- One of these SPI screens:
+- One of these SPI screens (recommended, but if you want to adapt the games to another screen, go for it. I'd even suggest contributing the adaptation back to the repository):
 
   | Screen | Size |
   |--------|------|
@@ -48,7 +48,7 @@ Roll and jump through brick levels. Grab every gold ring to open the exit, and k
   | ST7735 (1.8") | 128x160 |
 
 - **6 push buttons** (SPACE STRIKE takes a 7th for B), each one between a GPIO and GND
-- A passive buzzer, if you want sound
+- A passive buzzer, if you want sound (optional)
 
 Every game folder has a `config.h`. Uncomment your screen, check the pins and upload. The game resizes itself to fit.
 
@@ -63,6 +63,6 @@ Libraries (all in the Arduino Library Manager): **Adafruit GFX**, **Adafruit ILI
 
 ## Come build with me
 
-This started as a weekend thing and I'd love to see it grow. Made a game in the same spirit? Got one running on a screen that's not on the list? Found a bug, or just have an idea? Open an issue or send a pull request, I read everything. Each game lives in its own folder with the same `config.h` and `hardware.h`, so copying one is the quickest way to start a new one.
+This started as a side project to run on my Brick Game build, and I'd love to see it grow. Made a game in the same spirit? Got one running on a screen that's not on the list? Found a bug, or just have an idea? Open an issue or send a pull request. Each game lives in its own folder with the same `config.h` and `hardware.h` files, so copying one is the quickest way to start a new one.
 
 Only one rule: keep it original. No art, names or code from the old phone games, just the feeling.

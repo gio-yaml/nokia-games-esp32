@@ -1,8 +1,8 @@
 # nokia-games-esp32
 
-Joguinhos pra ESP32 com cara dos celulares que a gente levava no bolso no começo dos anos 2000: pixel grandão, tela verde e aquele "só mais uma partida" antes de dormir.
+Joguinhos do celular Nokia adaptados para a ESP32.
 
-> Projeto de fã, sem ligação com a Nokia. Todos os jogos, desenhos e o código daqui são próprios.
+> Projeto feito por fã, sem qualquer vínculo com a Nokia. Todos os jogos, desenhos e linhas de código aqui presentes são originais.
 
 [Read in English](README.md)
 
@@ -15,7 +15,7 @@ Joguinhos pra ESP32 com cara dos celulares que a gente levava no bolso no começ
   <img src="images/snake.gif" width="240" alt="SNAKE rodando">
 </p>
 
-Esse você conhece: coma, cresça e não bata na parede nem em você mesma. São nove velocidades, e o recorde fica salvo na placa.
+Nove níveis de velocidade, e sua melhor pontuação fica salva.
 
 ### [SPACE STRIKE](space-strike/)
 
@@ -25,7 +25,7 @@ Esse você conhece: coma, cresça e não bata na parede nem em você mesma. São
   <img src="images/space-strike-boss.png" width="240" alt="Chefe do SPACE STRIKE">
 </p>
 
-Sua navezinha contra ondas de naves inimigas, com um polvo gigante esperando no fim de cada fase. Segure **A** pra atirar. O **B** usa o último item que você pegou: míssil, laser ou uma parede que limpa a tela. São cinco fases e, quando você zera, tudo recomeça um pouco mais rápido.
+Sua pequena nave contra ondas de naves inimigas, com um polvo gigante esperando no final de cada fase. Segure **A** para atirar. **B** dispara o último item que você coletou: um míssil, um laser ou uma parede que varre a tela.
 
 ### [BOUNCY BALL](bouncy-ball/)
 
@@ -39,7 +39,7 @@ Role e pule por fases de tijolo. Pegue todas as argolas douradas pra abrir a sa�
 ## O que você precisa
 
 - Uma **ESP32** (DevKit comum ou ESP32-S3)
-- Uma destas telas SPI:
+- Uma destas telas SPI (recomendadas, mas se quiser adaptar para outra tela, sem problema. Sugiro até contribuir com o repositório com outras adaptações de tela):
 
   | Tela | Tamanho |
   |------|---------|
@@ -48,7 +48,7 @@ Role e pule por fases de tijolo. Pegue todas as argolas douradas pra abrir a sa�
   | ST7735 (1.8") | 128x160 |
 
 - **6 botões** (o SPACE STRIKE usa um 7º, o B), cada um entre um GPIO e o GND
-- Um buzzer passivo, se quiser som
+- Uma campainha passiva, se quiser som (opcional)
 
 Cada pasta de jogo tem um `config.h`. Tire o `//` da linha da sua tela, confira os pinos e grave. O jogo se ajusta sozinho ao tamanho.
 
@@ -63,6 +63,6 @@ Bibliotecas (todas no Gerenciador de Bibliotecas da Arduino IDE): **Adafruit GFX
 
 ## Bora fazer junto
 
-Isso começou como brincadeira de fim de semana e eu adoraria ver crescer. Fez um jogo nesse clima? Botou pra rodar numa tela que não está na lista? Achou um bug ou só teve uma ideia? Abre uma issue ou manda um pull request, eu leio tudo. Cada jogo fica na sua pasta com o mesmo `config.h` e `hardware.h`, então copiar um deles é o jeito mais rápido de começar outro.
+Isso começou como uma brincadeira para rodar no meu projeto do Brick Game e eu adoraria ver crescer. Se você criou um jogo no mesmo espírito, conseguiu rodar um em uma tela que não está na lista, encontrou um bug ou simplesmente tem uma ideia, abra uma issue ou envie um pull request. Cada jogo fica em sua própria pasta com os mesmos arquivos `config.h` e `hardware.h`, então copiar um é a forma mais rápida de começar um novo.
 
 Só tem uma regra: nada de copiar. Arte, nome e código dos jogos antigos ficam de fora, só o clima vem junto.
