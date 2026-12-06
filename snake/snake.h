@@ -20,7 +20,7 @@ uint16_t BG, MID, DARK;
 uint8_t bodyX[MAX_LEN], bodyY[MAX_LEN];
 int head, length, grow;
 int dirX, dirY;
-int queueX[2], queueY[2], queued;   // up to two turns typed ahead
+int queueX[2], queueY[2], queued;
 int foodX, foodY;
 int score, level, best;
 bool taken[COLS][ROWS];
@@ -117,7 +117,6 @@ void drawBoard() {
   drawHud();
 }
 
-// ---------------------------------------------------------------- title
 
 void menuItem(int y, const char *s, bool selected) {
   int w = SCREEN_W * 3 / 4;
@@ -177,7 +176,6 @@ void titleScreen() {
   }
 }
 
-// ---------------------------------------------------------------- round
 
 void placeFood() {
   if (length >= MAX_LEN) return;

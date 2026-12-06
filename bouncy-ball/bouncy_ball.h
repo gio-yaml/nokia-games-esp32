@@ -43,7 +43,6 @@ uint16_t C_SKY, C_BRICK, C_BRICK_LIGHT, C_MORTAR, C_SPIKE, C_SPIKE_DARK, C_GOLD,
          C_GEM, C_WHITE, C_BALL, C_BALL_LIGHT, C_BALL_SHADE, C_BALL_EDGE, C_POLE, C_FLAG, C_FLAG_ON,
          C_DOOR, C_DOOR_INSIDE, C_DOOR_BARS, C_DOOR_OPEN, C_HEDGEHOG, C_HEDGEHOG_DARK, C_HUD;
 
-// ---------------------------------------------------------------- drawing
 
 char tileAt(int c, int r) {
   if (c < 0 || r < 0 || c >= width || r >= ROWS) return '#';
@@ -126,7 +125,6 @@ int ceilDiv(int a, int b) { return -floorDiv(-a, b); }
 
 uint16_t strip[SCREEN_W * 16];
 
-// Redraws the part of a world rectangle that is on screen.
 void drawWorld(int wx, int wy, int w, int h) {
   int x0 = max(0, floorDiv((wx - camX) * PX, T)), x1 = min(SCREEN_W, ceilDiv((wx + w - camX) * PX, T));
   int y0 = max(0, floorDiv(wy * PX, T)), y1 = min(GAME_H, ceilDiv((wy + h) * PX, T));
@@ -176,7 +174,6 @@ void drawHud() {
   SCREEN_UNLOCK();
 }
 
-// ---------------------------------------------------------------- physics
 
 bool solid(int wx, int wy) { return tileAt(floorDiv(wx, T), floorDiv(wy, T)) == '#'; }
 
@@ -211,7 +208,7 @@ void moveBall() {
     int step = vy > 0 ? 1 : -1;
     while (!ballHits(bx, by + step * 0.5f)) by += step * 0.5f;
     if (vy > 0) {
-      vy = vy > 3.0f ? -vy * 0.35f : 0;   // small bounce after a long fall
+      vy = vy > 3.0f ? -vy * 0.35f : 0;
       onGround = vy == 0;
     } else vy = 0;
   } else by = ny;
@@ -226,7 +223,6 @@ void moveHedgehogs() {
   }
 }
 
-// ---------------------------------------------------------------- level
 
 void loadLevel() {
   const Level &lv = LEVELS[level];
@@ -301,7 +297,6 @@ int checkTouches() {
   return 0;
 }
 
-// ---------------------------------------------------------------- screens
 
 int sy(int y) { return y * SCREEN_H / 320; }
 
@@ -346,7 +341,6 @@ void pauseGame() {
   drawAll();
 }
 
-// true when the level is cleared, false when out of lives
 bool playLevel() {
   loadLevel();
   SCREEN_LOCK();
