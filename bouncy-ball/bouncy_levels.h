@@ -1,8 +1,9 @@
-// Fases do BOUNCY BALL: 18 linhas cada (16 px por tijolo = 288 px de altura).
+// '#' brick, '^' spikes, 'O' ring, '*' gem, 'C' checkpoint, 'E' exit, 'S' start,
+// 'H' hedgehog walking sideways, 'V' hedgehog going up and down.
 
-struct Fase { int largura; const char *linhas[18]; };
+struct Level { int width; const char *rows[18]; };
 
-const Fase FASE1 = {48, {
+const Level LEVEL1 = {48, {
   "################################################",
   "#..............................................#",
   "#..............................................#",
@@ -23,7 +24,7 @@ const Fase FASE1 = {48, {
   "################################################",
 }};
 
-const Fase FASE2 = {58, {
+const Level LEVEL2 = {58, {
   "##########################################################",
   "#........................................................#",
   "#........................................................#",
@@ -44,7 +45,7 @@ const Fase FASE2 = {58, {
   "##########################################################",
 }};
 
-const Fase FASE3 = {66, {
+const Level LEVEL3 = {66, {
   "##################################################################",
   "#................................................................#",
   "#................................................................#",
@@ -65,5 +66,5 @@ const Fase FASE3 = {66, {
   "##################################################################",
 }};
 
-const Fase FASES[] = {FASE1, FASE2, FASE3};
-const int N_FASES = sizeof(FASES) / sizeof(FASES[0]);
+const Level LEVELS[] = {LEVEL1, LEVEL2, LEVEL3};
+const int N_LEVELS = sizeof(LEVELS) / sizeof(LEVELS[0]);

@@ -1,70 +1,56 @@
-// BOUNCY BALL: bolinha que quica e pula entre tijolos, no clima dos celulares antigos.
-// Passe por todas as argolas pra abrir a saida da fase. Espinhos e ourigos tiram vida.
-// Fases, desenhos e telas sao todos proprios.
-//
-// Quem inclui este arquivo precisa ter, antes do #include:
-//   Adafruit_ILI9341 tft (240x320 em pe);  Preferences prefs;
-//   bool bouncyApertado(int b);  bool bouncyApertou(int b);  void bouncyEsquecer();
-//   void bouncyTick();           // chamado o tempo todo (pra sair, desligar etc.; pode ser vazio)
-//   void bouncySom(int freq, int ms);
-//   BOUNCY_TRAVA() / BOUNCY_SOLTA()   // em volta de cada envio pra tela (podem ser vazios)
-//   BOUNCY_TXT_JOGAR                  // texto da tela de titulo, ex.: "A: JOGAR"
-
 #pragma once
+
+#ifndef GAME_IDLE
+#define GAME_IDLE()
+#endif
+#ifndef SCREEN_LOCK
+#define SCREEN_LOCK()
+#define SCREEN_UNLOCK()
+#endif
+#ifndef PLAY_TEXT
+#define PLAY_TEXT "PRESS A"
+#endif
 
 namespace bouncy {
 
-enum { B_CIMA, B_BAIXO, B_ESQ, B_DIR, B_PULO, B_PAUSA };
+#include "bouncy_levels.h"
 
-const int TELA_W = 240, TELA_H = 320;
-const int T = 16;                    // tamanho do tijolo
-const int LINHAS = 18;               // 18 x 16 = 288 de altura
-const int JOGO_H = LINHAS * T;       // area do jogo; embaixo fica o placar
-const int PLACAR_Y = JOGO_H;
-const int MAX_LARG = 72;
+// The world is built from 16 px tiles; on screen each tile takes PX pixels.
+const int T = 16;
+const int ROWS = 18;
+const int MAX_WIDTH = 72;
+const int TS = SCREEN_W >= 200 ? 2 : 1;
+const int PX = (SCREEN_H - (TS == 2 ? 32 : 18)) / ROWS;
+const int GAME_H = ROWS * PX;
+const int HUD_Y = GAME_H, HUD_H = SCREEN_H - GAME_H;
+const int VIEW_W = SCREEN_W * T / PX;
+const float R = 6;
 
-// ======================================================================
-// Fases ('#' tijolo, '^' espinho, 'O' argola, '*' cristal, 'C' bandeira de volta,
-//        'E' saida, 'S' inicio, 'H' ourico que anda pros lados, 'V' ourico que sobe e desce)
-// ======================================================================
+char tiles[ROWS][MAX_WIDTH + 1];
+int width;
+int level, lives, ringsLeft;
+long score, best;
+float bx, by, vx, vy;
+bool onGround;
+float spawnX, spawnY;
+int camX;
 
-#include "bouncy_fases.h"
+struct Hedgehog { bool alive; float x, y, vx, vy; };
+const int MAX_HEDGEHOGS = 8;
+Hedgehog hedgehogs[MAX_HEDGEHOGS];
 
-// ======================================================================
-// Estado
-// ======================================================================
+uint16_t C_SKY, C_BRICK, C_BRICK_LIGHT, C_MORTAR, C_SPIKE, C_SPIKE_DARK, C_GOLD, C_GOLD_DARK, C_RING_USED,
+         C_GEM, C_WHITE, C_BALL, C_BALL_LIGHT, C_BALL_SHADE, C_BALL_EDGE, C_POLE, C_FLAG, C_FLAG_ON,
+         C_DOOR, C_DOOR_INSIDE, C_DOOR_BARS, C_DOOR_OPEN, C_HEDGEHOG, C_HEDGEHOG_DARK, C_HUD;
 
-char mapa[LINHAS][MAX_LARG + 1];
-int largura;                          // em tijolos
-int fase, vidas, argolasFaltando;
-long pontos, recorde;
-float bx, by, vx, vy;                 // centro da bolinha, em pixels do mundo
-bool noChao;
-float voltaX, voltaY;                 // onde volta depois de perder uma vida
-int camX;                             // primeira coluna de pixels na tela
+// ---------------------------------------------------------------- drawing
 
-struct Ourico { bool vivo; float x, y, vx, vy; };
-const int MAX_OURICOS = 8;
-Ourico ouricos[MAX_OURICOS];
-
-uint16_t C_CEU, C_TIJOLO, C_TIJOLO_LUZ, C_REJUNTE, C_ESPINHO, C_ESPINHO_ESC, C_OURO, C_OURO_ESC, C_APAGADA,
-         C_CRISTAL, C_BRANCO, C_BOLA, C_BOLA_LUZ, C_BOLA_SOMBRA, C_BOLA_BORDA, C_POSTE, C_BANDEIRA,
-         C_BANDEIRA_OK, C_PORTA, C_PORTA_DENTRO, C_PORTA_GRADE, C_PORTA_ABERTA, C_OURICO, C_OURICO_ESC,
-         C_PLACAR;
-
-const float RAIO = 6;
-
-// ======================================================================
-// Desenho pixel a pixel (tudo que aparece e calculado aqui)
-// ======================================================================
-
-char tileEm(int c, int l) {
-  if (c < 0 || l < 0 || c >= largura || l >= LINHAS) return '#';
-  return mapa[l][c];
+char tileAt(int c, int r) {
+  if (c < 0 || r < 0 || c >= width || r >= ROWS) return '#';
+  return tiles[r][c];
 }
 
-// ourico 12x12: '.' = transparente, 'X' = escuro, 'Y' = amarelo
-const char OURICO[] =
+const char HEDGEHOG[] =
   ".....X......"
   "..X..X..X..."
   "...XYYYX...."
@@ -78,436 +64,446 @@ const char OURICO[] =
   ".....X......"
   "............";
 
-uint16_t corTile(char t, int lx, int ly) {
+uint16_t tileColor(char t, int lx, int ly) {
   switch (t) {
     case '#': {
-      // tijolos com rejunte; a fileira de baixo e deslocada meio tijolo
       int fy = ly & 7;
       int jx = ly < 8 ? lx : (lx + 8) & 15;
-      if (fy == 7 || jx == 15) return C_REJUNTE;
-      if (fy == 0 || jx == 0) return C_TIJOLO_LUZ;
-      return C_TIJOLO;
+      if (fy == 7 || jx == 15) return C_MORTAR;
+      if (fy == 0 || jx == 0) return C_BRICK_LIGHT;
+      return C_BRICK;
     }
     case '^': {
-      // dois espinhos por tijolo
-      int k = lx & 7, alt = 8 - abs(2 * k - 7) / 2 * 2;
-      if (ly >= T - alt) return k < 4 ? C_ESPINHO : C_ESPINHO_ESC;
-      return C_CEU;
+      int k = lx & 7, h = 8 - abs(2 * k - 7) / 2 * 2;
+      if (ly >= T - h) return k < 4 ? C_SPIKE : C_SPIKE_DARK;
+      return C_SKY;
     }
     case 'O': case 'o': {
-      // argola em pe (elipse vazada)
       float dx = (lx - 7.5f) / 4.5f, dy = (ly - 7.5f) / 7.8f, d = dx * dx + dy * dy;
-      if (d <= 1.0f && d > 0.42f) {
-        if (t == 'o') return C_APAGADA;
-        return dx < 0 ? C_OURO : C_OURO_ESC;
-      }
-      return C_CEU;
+      if (d <= 1.0f && d > 0.42f) return t == 'o' ? C_RING_USED : dx < 0 ? C_GOLD : C_GOLD_DARK;
+      return C_SKY;
     }
     case '*': {
       int d = abs(lx - 8) + abs(ly - 9);
-      if (d <= 5) return (lx < 8 && ly < 9) ? C_BRANCO : C_CRISTAL;
-      return C_CEU;
+      if (d <= 5) return (lx < 8 && ly < 9) ? C_WHITE : C_GEM;
+      return C_SKY;
     }
     case 'C': case 'c':
-      if (lx == 4 && ly >= 2) return C_POSTE;
-      if (lx >= 5 && ly >= 2 && ly <= 8 && lx - 5 <= 6 - abs(ly - 5)) return t == 'c' ? C_BANDEIRA_OK : C_BANDEIRA;
-      return C_CEU;
-    case 'E': {
-      if (lx <= 1 || lx >= 14 || ly <= 1) return C_PORTA;
-      if (argolasFaltando > 0) return (lx % 3 == 0) ? C_PORTA_GRADE : C_PORTA_DENTRO;
-      return C_PORTA_ABERTA;
-    }
-    default: return C_CEU;
+      if (lx == 4 && ly >= 2) return C_POLE;
+      if (lx >= 5 && ly >= 2 && ly <= 8 && lx - 5 <= 6 - abs(ly - 5)) return t == 'c' ? C_FLAG_ON : C_FLAG;
+      return C_SKY;
+    case 'E':
+      if (lx <= 1 || lx >= 14 || ly <= 1) return C_DOOR;
+      if (ringsLeft > 0) return lx % 3 == 0 ? C_DOOR_BARS : C_DOOR_INSIDE;
+      return C_DOOR_OPEN;
+    default:
+      return C_SKY;
   }
 }
 
-uint16_t corMundo(int wx, int wy) {
-  // bolinha
+uint16_t worldColor(int wx, int wy) {
   float dx = wx + 0.5f - bx, dy = wy + 0.5f - by, d2 = dx * dx + dy * dy;
-  if (vidas > 0 && d2 <= RAIO * RAIO) {
-    if (d2 > (RAIO - 1.2f) * (RAIO - 1.2f)) return C_BOLA_BORDA;
-    if (dx > -3.5f && dx < -1 && dy > -3.5f && dy < -1) return C_BOLA_LUZ;
-    if (dx + dy > 3) return C_BOLA_SOMBRA;
-    return C_BOLA;
+  if (lives > 0 && d2 <= R * R) {
+    if (d2 > (R - 1.2f) * (R - 1.2f)) return C_BALL_EDGE;
+    if (dx > -3.5f && dx < -1 && dy > -3.5f && dy < -1) return C_BALL_LIGHT;
+    if (dx + dy > 3) return C_BALL_SHADE;
+    return C_BALL;
   }
-  // ouricos
-  for (auto &o : ouricos) {
-    if (!o.vivo) continue;
-    int lx = wx - (int)o.x, ly = wy - (int)o.y;
+  for (auto &h : hedgehogs) {
+    if (!h.alive) continue;
+    int lx = wx - (int)h.x, ly = wy - (int)h.y;
     if (lx >= 0 && ly >= 0 && lx < 12 && ly < 12) {
-      char p = OURICO[ly * 12 + lx];
-      if (p == 'X') return C_OURICO_ESC;
-      if (p == 'Y') return C_OURICO;
+      char p = HEDGEHOG[ly * 12 + lx];
+      if (p == 'X') return C_HEDGEHOG_DARK;
+      if (p == 'Y') return C_HEDGEHOG;
     }
   }
-  return corTile(tileEm(wx / T, wy / T), wx % T, wy % T);
+  return tileColor(tileAt(wx / T, wy / T), wx % T, wy % T);
 }
 
-uint16_t faixa[TELA_W * 16];
+int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+int ceilDiv(int a, int b) { return -floorDiv(-a, b); }
 
-// Redesenha um retangulo do mundo (so a parte que esta na tela)
-void desenharMundo(int wx, int wy, int w, int h) {
-  int x0 = max(wx, camX), x1 = min(wx + w, camX + TELA_W);
-  int y0 = max(wy, 0), y1 = min(wy + h, JOGO_H);
+uint16_t strip[SCREEN_W * 16];
+
+// Redraws the part of a world rectangle that is on screen.
+void drawWorld(int wx, int wy, int w, int h) {
+  int x0 = max(0, floorDiv((wx - camX) * PX, T)), x1 = min(SCREEN_W, ceilDiv((wx + w - camX) * PX, T));
+  int y0 = max(0, floorDiv(wy * PX, T)), y1 = min(GAME_H, ceilDiv((wy + h) * PX, T));
   if (x0 >= x1 || y0 >= y1) return;
   int lw = x1 - x0;
   for (int y = y0; y < y1; y += 16) {
     int n = min(16, y1 - y);
-    uint16_t *p = faixa;
+    uint16_t *p = strip;
     for (int j = 0; j < n; j++)
-      for (int x = x0; x < x1; x++) *p++ = corMundo(x, y + j);
-    BOUNCY_TRAVA();
+      for (int x = x0; x < x1; x++) *p++ = worldColor(camX + x * T / PX, (y + j) * T / PX);
+    SCREEN_LOCK();
     tft.startWrite();
-    tft.setAddrWindow(x0 - camX, y, lw, n);
-    tft.writePixels(faixa, lw * n);
+    tft.setAddrWindow(x0, y, lw, n);
+    tft.writePixels(strip, lw * n);
     tft.endWrite();
-    BOUNCY_SOLTA();
+    SCREEN_UNLOCK();
   }
 }
 
-void desenharTudo() { desenharMundo(camX, 0, TELA_W, JOGO_H); }
+void drawAll() { drawWorld(camX, 0, VIEW_W + T, ROWS * T); }
+void drawTile(int c, int r) { drawWorld(c * T, r * T, T, T); }
 
-void desenharTile(int c, int l) { desenharMundo(c * T, l * T, T, T); }
-
-void desenharPlacar() {
-  BOUNCY_TRAVA();
-  tft.fillRect(0, PLACAR_Y, TELA_W, TELA_H - PLACAR_Y, C_PLACAR);
-  for (int i = 0; i < vidas && i < 5; i++) {
-    tft.fillCircle(12 + i * 15, PLACAR_Y + 16, 5, C_BOLA);
-    tft.drawPixel(10 + i * 15, PLACAR_Y + 14, C_BOLA_LUZ);
+void drawHud() {
+  SCREEN_LOCK();
+  tft.fillRect(0, HUD_Y, SCREEN_W, HUD_H, C_HUD);
+  int cy = HUD_Y + HUD_H / 2;
+  for (int i = 0; i < lives && i < 5; i++) {
+    int x = 6 * TS + i * (7 * TS + 1);
+    tft.fillCircle(x, cy, 2 * TS + 1, C_BALL);
+    tft.drawPixel(x - TS, cy - TS, C_BALL_LIGHT);
   }
-  int ax = 96;
-  tft.drawRoundRect(ax - 4, PLACAR_Y + 8, 9, 17, 4, C_OURO);
-  tft.drawRoundRect(ax - 3, PLACAR_Y + 9, 7, 15, 3, C_OURO);
-  tft.setTextSize(2);
-  tft.setTextColor(C_BRANCO);
-  tft.setCursor(ax + 9, PLACAR_Y + 9);
-  tft.printf("%d", argolasFaltando);
-  char p[12];
-  snprintf(p, sizeof(p), "%06ld", pontos);
-  tft.setCursor(TELA_W - 6 - 6 * 12, PLACAR_Y + 9);
-  tft.print(p);
-  BOUNCY_SOLTA();
+  int ax = SCREEN_W * 2 / 5;
+  if (TS == 2) {
+    tft.drawRoundRect(ax - 4, cy - 8, 9, 17, 4, C_GOLD);
+    tft.drawRoundRect(ax - 3, cy - 7, 7, 15, 3, C_GOLD);
+  } else {
+    tft.drawRoundRect(ax - 2, cy - 4, 5, 9, 2, C_GOLD);
+  }
+  tft.setTextSize(TS);
+  tft.setTextColor(C_WHITE);
+  tft.setCursor(ax + 4 * TS + 1, cy - 4 * TS + 1);
+  tft.printf("%d", ringsLeft);
+  char s[12];
+  snprintf(s, sizeof(s), "%06ld", score);
+  tft.setCursor(SCREEN_W - 3 * TS - 36 * TS, cy - 4 * TS + 1);
+  tft.print(s);
+  SCREEN_UNLOCK();
 }
 
-// ======================================================================
-// Fisica
-// ======================================================================
+// ---------------------------------------------------------------- physics
 
-bool solido(int wx, int wy) { return tileEm(wx / T, wy / T) == '#'; }
+bool solid(int wx, int wy) { return tileAt(floorDiv(wx, T), floorDiv(wy, T)) == '#'; }
 
-bool caixaBate(float cx, float cy) {
-  int x0 = (int)floorf(cx - RAIO + 0.5f), x1 = (int)floorf(cx + RAIO - 0.5f);
-  int y0 = (int)floorf(cy - RAIO + 0.5f), y1 = (int)floorf(cy + RAIO - 0.5f);
-  return solido(x0, y0) || solido(x1, y0) || solido(x0, y1) || solido(x1, y1) ||
-         solido((x0 + x1) / 2, y0) || solido((x0 + x1) / 2, y1);
+bool ballHits(float cx, float cy) {
+  int x0 = (int)floorf(cx - R + 0.5f), x1 = (int)floorf(cx + R - 0.5f);
+  int y0 = (int)floorf(cy - R + 0.5f), y1 = (int)floorf(cy + R - 0.5f);
+  return solid(x0, y0) || solid(x1, y0) || solid(x0, y1) || solid(x1, y1) ||
+         solid((x0 + x1) / 2, y0) || solid((x0 + x1) / 2, y1);
 }
 
-void moverBola() {
-  const float ACEL = 0.32f, MAX_VX = 2.4f, GRAV = 0.32f, PULO = 6.6f;
-  if (bouncyApertado(B_ESQ))      vx -= ACEL;
-  else if (bouncyApertado(B_DIR)) vx += ACEL;
-  else                            vx *= 0.84f;
+void moveBall() {
+  const float ACCEL = 0.32f, MAX_VX = 2.4f, GRAVITY = 0.32f, JUMP = 6.6f;
+  if (btnHeld(BTN_LEFT))       vx -= ACCEL;
+  else if (btnHeld(BTN_RIGHT)) vx += ACCEL;
+  else                         vx *= 0.84f;
   vx = constrain(vx, -MAX_VX, MAX_VX);
   if (fabsf(vx) < 0.05f) vx = 0;
 
-  if (noChao && (bouncyApertado(B_PULO) || bouncyApertado(B_CIMA))) { vy = -PULO; noChao = false; bouncySom(700, 30); }
-  vy = min(vy + GRAV, 7.0f);
+  if (onGround && (btnHeld(BTN_A) || btnHeld(BTN_UP))) { vy = -JUMP; onGround = false; sound(700, 30); }
+  vy = min(vy + GRAVITY, 7.0f);
 
-  // anda no X e depois no Y, voltando se bater
   float nx = bx + vx;
-  if (caixaBate(nx, by)) {
-    int passo = vx > 0 ? 1 : -1;
-    while (!caixaBate(bx + passo * 0.5f, by) && fabsf(nx - bx) > 0.5f) bx += passo * 0.5f;
+  if (ballHits(nx, by)) {
+    int step = vx > 0 ? 1 : -1;
+    while (!ballHits(bx + step * 0.5f, by) && fabsf(nx - bx) > 0.5f) bx += step * 0.5f;
     vx = 0;
   } else bx = nx;
 
   float ny = by + vy;
-  noChao = false;
-  if (caixaBate(bx, ny)) {
-    int passo = vy > 0 ? 1 : -1;
-    while (!caixaBate(bx, by + passo * 0.5f)) by += passo * 0.5f;
+  onGround = false;
+  if (ballHits(bx, ny)) {
+    int step = vy > 0 ? 1 : -1;
+    while (!ballHits(bx, by + step * 0.5f)) by += step * 0.5f;
     if (vy > 0) {
-      noChao = true;
-      vy = vy > 3.0f ? -vy * 0.35f : 0;   // quica um pouquinho quando cai de alto
-      if (vy < 0) noChao = false;
+      vy = vy > 3.0f ? -vy * 0.35f : 0;   // small bounce after a long fall
+      onGround = vy == 0;
     } else vy = 0;
   } else by = ny;
 }
 
-void moverOuricos() {
-  for (auto &o : ouricos) {
-    if (!o.vivo) continue;
-    float nx = o.x + o.vx, ny = o.y + o.vy;
-    bool bate = solido(nx, ny) || solido(nx + 11, ny) || solido(nx, ny + 11) || solido(nx + 11, ny + 11);
-    if (bate) { o.vx = -o.vx; o.vy = -o.vy; }
-    else { o.x = nx; o.y = ny; }
+void moveHedgehogs() {
+  for (auto &h : hedgehogs) {
+    if (!h.alive) continue;
+    float nx = h.x + h.vx, ny = h.y + h.vy;
+    if (solid(nx, ny) || solid(nx + 11, ny) || solid(nx, ny + 11) || solid(nx + 11, ny + 11)) { h.vx = -h.vx; h.vy = -h.vy; }
+    else { h.x = nx; h.y = ny; }
   }
 }
 
-// ======================================================================
-// Partida
-// ======================================================================
+// ---------------------------------------------------------------- level
 
-void carregarFase() {
-  const Fase &f = FASES[fase];
-  largura = f.largura;
-  argolasFaltando = 0;
-  memset(ouricos, 0, sizeof(ouricos));
+void loadLevel() {
+  const Level &lv = LEVELS[level];
+  width = lv.width;
+  ringsLeft = 0;
+  memset(hedgehogs, 0, sizeof(hedgehogs));
   int n = 0;
-  for (int l = 0; l < LINHAS; l++) {
-    for (int c = 0; c < largura; c++) {
-      char t = f.linhas[l][c];
-      if (t == 'S') { voltaX = c * T + 8; voltaY = l * T + 8; t = '.'; }
-      if ((t == 'H' || t == 'V') && n < MAX_OURICOS) {
-        ouricos[n++] = {true, (float)(c * T + 2), (float)(l * T + 2), t == 'H' ? 1.0f : 0.0f, t == 'V' ? 1.0f : 0.0f};
+  for (int r = 0; r < ROWS; r++) {
+    for (int c = 0; c < width; c++) {
+      char t = lv.rows[r][c];
+      if (t == 'S') { spawnX = c * T + 8; spawnY = r * T + 8; t = '.'; }
+      if ((t == 'H' || t == 'V') && n < MAX_HEDGEHOGS) {
+        hedgehogs[n++] = {true, (float)(c * T + 2), (float)(r * T + 2), t == 'H' ? 1.0f : 0.0f, t == 'V' ? 1.0f : 0.0f};
         t = '.';
       }
-      if (t == 'O') argolasFaltando++;
-      mapa[l][c] = t;
+      if (t == 'O') ringsLeft++;
+      tiles[r][c] = t;
     }
-    mapa[l][largura] = 0;
+    tiles[r][width] = 0;
   }
 }
 
-void centralizarCamera(bool forcar) {
-  int sx = (int)bx - camX;
-  int novo = camX;
-  // a tela pula de uma vez quando a bolinha chega perto da borda (redesenhar custa caro)
-  if (forcar) novo = (int)bx - TELA_W / 2;
-  else if (sx > TELA_W - 70) novo = (int)bx - 70;
-  else if (sx < 70) novo = (int)bx - (TELA_W - 70);
-  novo = constrain(novo, 0, largura * T - TELA_W);
-  if (novo != camX || forcar) { camX = novo; desenharTudo(); }
+// The view jumps in one go near the edges: redrawing the whole screen is too slow to scroll smoothly.
+void followBall(bool force) {
+  const int MARGIN = VIEW_W * 7 / 24;
+  int sx = (int)bx - camX, cam = camX;
+  if (force) cam = (int)bx - VIEW_W / 2;
+  else if (sx > VIEW_W - MARGIN) cam = (int)bx - MARGIN;
+  else if (sx < MARGIN) cam = (int)bx - (VIEW_W - MARGIN);
+  cam = constrain(cam, 0, max(0, width * T - VIEW_W));
+  if (cam != camX || force) { camX = cam; drawAll(); }
 }
 
-void reaparecer() {
-  bx = voltaX; by = voltaY; vx = vy = 0; noChao = false;
-  centralizarCamera(true);
+void respawn() {
+  bx = spawnX; by = spawnY; vx = vy = 0; onGround = false;
+  followBall(true);
 }
 
-// Ve o que a bolinha esta tocando. Devolve 1 se morreu, 2 se terminou a fase.
-int verificarToques() {
-  int c0 = (int)(bx - RAIO) / T, c1 = (int)(bx + RAIO - 1) / T;
-  int l0 = (int)(by - RAIO) / T, l1 = (int)(by + RAIO - 1) / T;
-  for (int l = l0; l <= l1; l++)
+void redrawTiles(char t) {
+  for (int r = 0; r < ROWS; r++)
+    for (int c = 0; c < width; c++)
+      if (tiles[r][c] == t) drawTile(c, r);
+}
+
+// 1 = lost a life, 2 = reached the open exit
+int checkTouches() {
+  int c0 = (int)(bx - R) / T, c1 = (int)(bx + R - 1) / T;
+  int r0 = (int)(by - R) / T, r1 = (int)(by + R - 1) / T;
+  for (int r = r0; r <= r1; r++)
     for (int c = c0; c <= c1; c++) {
-      char t = tileEm(c, l);
-      int tx = c * T, ty = l * T;
-      if (t == '^' && by + RAIO > ty + 8 && bx + RAIO > tx + 2 && bx - RAIO < tx + 14) return 1;
+      char t = tileAt(c, r);
+      int tx = c * T, ty = r * T;
+      if (t == '^' && by + R > ty + 8 && bx + R > tx + 2 && bx - R < tx + 14) return 1;
       if (t == 'O' && fabsf(bx - (tx + 8)) < 6) {
-        mapa[l][c] = 'o'; argolasFaltando--; pontos += 100;
-        bouncySom(1500, 60);
-        desenharTile(c, l); desenharPlacar();
-        if (!argolasFaltando)   // abre a saida
-          for (int ll = 0; ll < LINHAS; ll++) for (int cc = 0; cc < largura; cc++) if (mapa[ll][cc] == 'E') desenharTile(cc, ll);
+        tiles[r][c] = 'o'; ringsLeft--; score += 100;
+        sound(1500, 60);
+        drawTile(c, r); drawHud();
+        if (!ringsLeft) redrawTiles('E');
       }
-      if (t == '*') { mapa[l][c] = '.'; pontos += 50; bouncySom(2000, 40); desenharTile(c, l); desenharPlacar(); }
+      if (t == '*') { tiles[r][c] = '.'; score += 50; sound(2000, 40); drawTile(c, r); drawHud(); }
       if (t == 'C') {
-        for (int ll = 0; ll < LINHAS; ll++) for (int cc = 0; cc < largura; cc++)
-          if (mapa[ll][cc] == 'c') { mapa[ll][cc] = 'C'; desenharTile(cc, ll); }
-        mapa[l][c] = 'c'; voltaX = tx + 8; voltaY = ty + 8;
-        bouncySom(1000, 80); desenharTile(c, l);
+        for (int rr = 0; rr < ROWS; rr++)
+          for (int cc = 0; cc < width; cc++)
+            if (tiles[rr][cc] == 'c') { tiles[rr][cc] = 'C'; drawTile(cc, rr); }
+        tiles[r][c] = 'c'; spawnX = tx + 8; spawnY = ty + 8;
+        sound(1000, 80); drawTile(c, r);
       }
-      if (t == 'E' && !argolasFaltando && fabsf(bx - (tx + 8)) < 6) return 2;
+      if (t == 'E' && !ringsLeft && fabsf(bx - (tx + 8)) < 6) return 2;
     }
-  for (auto &o : ouricos)
-    if (o.vivo && bx + RAIO - 2 > o.x + 1 && bx - RAIO + 2 < o.x + 11 && by + RAIO - 2 > o.y + 1 && by - RAIO + 2 < o.y + 11) return 1;
+  for (auto &h : hedgehogs)
+    if (h.alive && bx + R - 2 > h.x + 1 && bx - R + 2 < h.x + 11 && by + R - 2 > h.y + 1 && by - R + 2 < h.y + 11) return 1;
   return 0;
 }
 
-void esperarMs(int ms) {
-  uint32_t ate = millis() + ms;
-  while ((int32_t)(ate - millis()) > 0) { bouncyTick(); delay(10); }
+// ---------------------------------------------------------------- screens
+
+int sy(int y) { return y * SCREEN_H / 320; }
+
+void waitMs(int ms) {
+  uint32_t until = millis() + ms;
+  while ((int32_t)(until - millis()) > 0) { GAME_IDLE(); delay(10); }
 }
 
-void textoCentro(int y, const char *t, int tam, uint16_t cor) {
-  tft.setTextSize(tam);
-  tft.setTextColor(cor);
-  tft.setCursor((TELA_W - (int)strlen(t) * 6 * tam) / 2, y);
-  tft.print(t);
+void centerText(int y, const char *s, int size, uint16_t color) {
+  tft.setTextSize(size);
+  tft.setTextColor(color);
+  tft.setCursor((SCREEN_W - (int)strlen(s) * 6 * size) / 2, y);
+  tft.print(s);
 }
 
-void caixa(const char *l1, const char *l2) {
-  BOUNCY_TRAVA();
-  tft.fillRoundRect(20, 110, 200, 70, 8, C_PLACAR);
-  tft.drawRoundRect(20, 110, 200, 70, 8, C_OURO);
-  textoCentro(124, l1, 2, C_BRANCO);
-  if (l2) textoCentro(152, l2, 2, C_OURO);
-  BOUNCY_SOLTA();
+void messageBox(const char *line1, const char *line2) {
+  int w = SCREEN_W - (TS == 2 ? 40 : 12), h = TS == 2 ? 70 : 40;
+  int x = (SCREEN_W - w) / 2, y = (GAME_H - h) / 2;
+  SCREEN_LOCK();
+  tft.fillRoundRect(x, y, w, h, 4 * TS, C_HUD);
+  tft.drawRoundRect(x, y, w, h, 4 * TS, C_GOLD);
+  centerText(y + 7 * TS, line1, TS, C_WHITE);
+  if (line2) centerText(y + 21 * TS, line2, TS, C_GOLD);
+  SCREEN_UNLOCK();
 }
 
-void piscarBola() {
+void blinkBall() {
   for (int i = 0; i < 6; i++) {
-    int v = vidas; vidas = (i & 1) ? v : 0;
-    desenharMundo((int)bx - 8, (int)by - 8, 16, 16);
-    vidas = v;
-    esperarMs(90);
+    int keep = lives;
+    lives = (i & 1) ? keep : 0;
+    drawWorld((int)bx - 8, (int)by - 8, 16, 16);
+    lives = keep;
+    waitMs(90);
   }
 }
 
-void pausa() {
-  caixa("PAUSA", nullptr);
-  bouncyEsquecer();
-  while (!bouncyApertou(B_PAUSA)) { bouncyTick(); delay(15); }
-  bouncyEsquecer();
-  desenharTudo();
+void pauseGame() {
+  messageBox("PAUSE", nullptr);
+  btnClear();
+  while (!btnPressed(BTN_START)) { GAME_IDLE(); delay(15); }
+  btnClear();
+  drawAll();
 }
 
-// Devolve true se passou da fase, false se acabaram as vidas
-bool jogarFase() {
-  carregarFase();
-  BOUNCY_TRAVA();
-  tft.fillScreen(C_CEU);
-  char t[12]; snprintf(t, sizeof(t), "FASE %d", fase + 1);
-  textoCentro(130, t, 3, C_TIJOLO);
-  BOUNCY_SOLTA();
-  esperarMs(1200);
+// true when the level is cleared, false when out of lives
+bool playLevel() {
+  loadLevel();
+  SCREEN_LOCK();
+  tft.fillScreen(C_SKY);
+  char t[12];
+  snprintf(t, sizeof(t), "LEVEL %d", level + 1);
+  centerText(SCREEN_H / 2 - 12, t, TS + 1, C_BRICK);
+  SCREEN_UNLOCK();
+  waitMs(1200);
   camX = 0;
-  reaparecer();
-  desenharPlacar();
-  bouncyEsquecer();
-  uint32_t proximo = millis();
+  respawn();
+  drawHud();
+  btnClear();
   const int TICK_MS = 25;
+  uint32_t next = millis();
 
   for (;;) {
-    if (bouncyApertou(B_PAUSA)) { pausa(); proximo = millis(); }
-    float ax = bx, ay = by;
-    Ourico antes[MAX_OURICOS];
-    memcpy(antes, ouricos, sizeof(ouricos));
+    if (btnPressed(BTN_START)) { pauseGame(); next = millis(); }
+    float ox = bx, oy = by;
+    Hedgehog before[MAX_HEDGEHOGS];
+    memcpy(before, hedgehogs, sizeof(hedgehogs));
 
-    moverBola();
-    moverOuricos();
+    moveBall();
+    moveHedgehogs();
 
-    // redesenha so onde algo mudou
-    int x0 = (int)min(ax, bx) - 7, y0 = (int)min(ay, by) - 7;
-    int x1 = (int)max(ax, bx) + 8, y1 = (int)max(ay, by) + 8;
-    desenharMundo(x0, y0, x1 - x0, y1 - y0);
-    for (int i = 0; i < MAX_OURICOS; i++) {
-      if (!ouricos[i].vivo) continue;
-      int ox0 = (int)min(antes[i].x, ouricos[i].x), oy0 = (int)min(antes[i].y, ouricos[i].y);
-      int ox1 = (int)max(antes[i].x, ouricos[i].x) + 13, oy1 = (int)max(antes[i].y, ouricos[i].y) + 13;
-      desenharMundo(ox0, oy0, ox1 - ox0, oy1 - oy0);
+    int x0 = (int)min(ox, bx) - 7, y0 = (int)min(oy, by) - 7;
+    int x1 = (int)max(ox, bx) + 8, y1 = (int)max(oy, by) + 8;
+    drawWorld(x0, y0, x1 - x0, y1 - y0);
+    for (int i = 0; i < MAX_HEDGEHOGS; i++) {
+      if (!hedgehogs[i].alive) continue;
+      int hx0 = (int)min(before[i].x, hedgehogs[i].x), hy0 = (int)min(before[i].y, hedgehogs[i].y);
+      int hx1 = (int)max(before[i].x, hedgehogs[i].x) + 13, hy1 = (int)max(before[i].y, hedgehogs[i].y) + 13;
+      drawWorld(hx0, hy0, hx1 - hx0, hy1 - hy0);
     }
-    centralizarCamera(false);
+    followBall(false);
 
-    int r = verificarToques();
-    if (r == 2) { bouncySom(1200, 120); return true; }
-    if (r == 1) {
-      bouncySom(150, 300);
-      piscarBola();
-      vidas--;
-      desenharPlacar();
-      if (vidas <= 0) return false;
-      int vx0 = (int)bx - 8, vy0 = (int)by - 8;
-      reaparecer();
-      desenharMundo(vx0, vy0, 16, 16);
+    int hit = checkTouches();
+    if (hit == 2) { sound(1200, 120); return true; }
+    if (hit == 1) {
+      sound(150, 300);
+      blinkBall();
+      lives--;
+      drawHud();
+      if (lives <= 0) return false;
+      int dx = (int)bx - 8, dy = (int)by - 8;
+      respawn();
+      drawWorld(dx, dy, 16, 16);
     }
 
-    bouncyTick();
-    int32_t falta = (int32_t)(proximo + TICK_MS - millis());
-    if (falta > 0) delay(falta);
-    proximo = max<uint32_t>(proximo + TICK_MS, (uint32_t)millis() - TICK_MS);
+    GAME_IDLE();
+    int32_t left = (int32_t)(next + TICK_MS - millis());
+    if (left > 0) delay(left);
+    next = max<uint32_t>(next + TICK_MS, (uint32_t)millis() - TICK_MS);
   }
 }
 
-void telaTitulo() {
-  BOUNCY_TRAVA();
-  tft.fillScreen(C_CEU);
-  // chao de tijolos embaixo
-  for (int y = 256; y < TELA_H; y++)
-    for (int x = 0; x < TELA_W; x += 16) {
-      uint16_t linha[16];
-      for (int k = 0; k < 16; k++) linha[k] = corTile('#', k, y % 16);
-      tft.startWrite(); tft.setAddrWindow(x, y, 16, 1); tft.writePixels(linha, 16); tft.endWrite();
+void titleScreen() {
+  int big = SCREEN_W >= 200 ? 5 : 3;
+  SCREEN_LOCK();
+  tft.fillScreen(C_SKY);
+  uint16_t line[16];
+  for (int y = sy(256); y < SCREEN_H; y++)
+    for (int x = 0; x < SCREEN_W; x += 16) {
+      for (int k = 0; k < 16; k++) line[k] = tileColor('#', k, y % 16);
+      tft.startWrite(); tft.setAddrWindow(x, y, min(16, SCREEN_W - x), 1); tft.writePixels(line, min(16, SCREEN_W - x)); tft.endWrite();
     }
-  textoCentro(43, "BOUNCY", 5, C_BOLA_BORDA);
-  textoCentro(40, "BOUNCY", 5, C_BOLA);
-  textoCentro(98, "BALL", 5, C_BOLA_BORDA);
-  textoCentro(95, "BALL", 5, C_BOLA);
-  char r[20]; snprintf(r, sizeof(r), "RECORDE %06ld", recorde);
-  textoCentro(222, r, 1, C_TIJOLO);
-  BOUNCY_SOLTA();
+  centerText(sy(40) + 3, "BOUNCY", big, C_BALL_EDGE);
+  centerText(sy(40), "BOUNCY", big, C_BALL);
+  centerText(sy(95) + 3, "BALL", big, C_BALL_EDGE);
+  centerText(sy(95), "BALL", big, C_BALL);
+  char s[20];
+  snprintf(s, sizeof(s), "BEST %06ld", best);
+  centerText(sy(186), s, 1, C_BRICK);
+  SCREEN_UNLOCK();
 
-  bouncyEsquecer();
-  float y = 160, v = 0;
-  int x = 30, dx = 2, ultimoY = 160, ultimoX = 30;
+  btnClear();
+  const float k = SCREEN_H / 320.0f;
+  const int r = 4 * TS;
+  float y = sy(200), v = 0;
+  int x = 30, dx = 2, lastX = x, lastY = (int)y;
   for (uint32_t t = 0;; t++) {
-    v += 0.5f; y += v;
-    if (y > 240) { y = 240; v = -7.5f; }
-    x += dx; if (x < 20 || x > 220) dx = -dx;
-    BOUNCY_TRAVA();
-    tft.fillCircle(ultimoX, ultimoY, 9, C_CEU);
-    tft.fillCircle(x, (int)y, 8, C_BOLA);
-    tft.fillCircle(x - 3, (int)y - 3, 2, C_BOLA_LUZ);
-    if ((t / 15) & 1) textoCentro(200, BOUNCY_TXT_JOGAR, 1, C_PLACAR);
-    else tft.fillRect(0, 200, TELA_W, 8, C_CEU);
-    BOUNCY_SOLTA();
-    ultimoX = x; ultimoY = (int)y;
-    if (bouncyApertou(B_PULO)) { bouncySom(900, 60); return; }
-    bouncyTick();
+    v += 0.5f * k; y += v;
+    if (y > sy(256) - r) { y = sy(256) - r; v = -6.0f * k; }
+    x += dx;
+    if (x < 20 || x > SCREEN_W - 20) dx = -dx;
+    SCREEN_LOCK();
+    tft.fillCircle(lastX, lastY, r + 1, C_SKY);
+    tft.fillCircle(x, (int)y, r, C_BALL);
+    tft.fillCircle(x - r / 3, (int)y - r / 3, max(1, r / 4), C_BALL_LIGHT);
+    if ((t / 15) & 1) centerText(sy(168), PLAY_TEXT, 1, C_HUD);
+    else tft.fillRect(0, sy(168), SCREEN_W, 8, C_SKY);
+    SCREEN_UNLOCK();
+    lastX = x; lastY = (int)y;
+    if (btnPressed(BTN_A)) { sound(900, 60); return; }
+    GAME_IDLE();
     delay(30);
   }
 }
 
-void fimDeJogo() {
-  bool novo = pontos > recorde;
-  if (novo) { recorde = pontos; prefs.putLong("bouncyRec", recorde); }
-  char b[20]; snprintf(b, sizeof(b), "%06ld", pontos);
-  caixa("FIM DE JOGO", novo ? "NOVO RECORDE!" : b);
-  esperarMs(800);
-  bouncyEsquecer();
-  while (!bouncyApertou(B_PULO) && !bouncyApertou(B_PAUSA)) { bouncyTick(); delay(15); }
+void gameOver() {
+  bool record = score > best;
+  if (record) { best = score; prefs.putLong("best", best); }
+  char s[20];
+  snprintf(s, sizeof(s), "%06ld", score);
+  messageBox("GAME OVER", record ? "NEW RECORD!" : s);
+  waitMs(800);
+  btnClear();
+  while (!btnPressed(BTN_A) && !btnPressed(BTN_START)) { GAME_IDLE(); delay(15); }
 }
 
-void iniciarCores() {
-  C_CEU          = tft.color565(186, 222, 240);
-  C_TIJOLO       = tft.color565(184, 52, 44);
-  C_TIJOLO_LUZ   = tft.color565(226, 98, 80);
-  C_REJUNTE      = tft.color565(110, 28, 24);
-  C_ESPINHO      = tft.color565(176, 180, 190);
-  C_ESPINHO_ESC  = tft.color565(96, 100, 112);
-  C_OURO         = tft.color565(250, 204, 60);
-  C_OURO_ESC     = tft.color565(200, 140, 20);
-  C_APAGADA      = tft.color565(150, 172, 184);
-  C_CRISTAL      = tft.color565(60, 196, 220);
-  C_BRANCO       = tft.color565(255, 255, 255);
-  C_BOLA         = tft.color565(222, 34, 34);
-  C_BOLA_LUZ     = tft.color565(255, 196, 186);
-  C_BOLA_SOMBRA  = tft.color565(168, 20, 20);
-  C_BOLA_BORDA   = tft.color565(92, 8, 8);
-  C_POSTE        = tft.color565(80, 80, 90);
-  C_BANDEIRA     = tft.color565(170, 170, 170);
-  C_BANDEIRA_OK  = tft.color565(50, 190, 70);
-  C_PORTA        = tft.color565(70, 46, 30);
-  C_PORTA_DENTRO = tft.color565(34, 22, 18);
-  C_PORTA_GRADE  = tft.color565(120, 90, 60);
-  C_PORTA_ABERTA = tft.color565(255, 240, 150);
-  C_OURICO       = tft.color565(250, 210, 40);
-  C_OURICO_ESC   = tft.color565(40, 30, 20);
-  C_PLACAR       = tft.color565(26, 44, 96);
+void initColors() {
+  C_SKY           = tft.color565(186, 222, 240);
+  C_BRICK         = tft.color565(184, 52, 44);
+  C_BRICK_LIGHT   = tft.color565(226, 98, 80);
+  C_MORTAR        = tft.color565(110, 28, 24);
+  C_SPIKE         = tft.color565(176, 180, 190);
+  C_SPIKE_DARK    = tft.color565(96, 100, 112);
+  C_GOLD          = tft.color565(250, 204, 60);
+  C_GOLD_DARK     = tft.color565(200, 140, 20);
+  C_RING_USED     = tft.color565(150, 172, 184);
+  C_GEM           = tft.color565(60, 196, 220);
+  C_WHITE         = tft.color565(255, 255, 255);
+  C_BALL          = tft.color565(222, 34, 34);
+  C_BALL_LIGHT    = tft.color565(255, 196, 186);
+  C_BALL_SHADE    = tft.color565(168, 20, 20);
+  C_BALL_EDGE     = tft.color565(92, 8, 8);
+  C_POLE          = tft.color565(80, 80, 90);
+  C_FLAG          = tft.color565(170, 170, 170);
+  C_FLAG_ON       = tft.color565(50, 190, 70);
+  C_DOOR          = tft.color565(70, 46, 30);
+  C_DOOR_INSIDE   = tft.color565(34, 22, 18);
+  C_DOOR_BARS     = tft.color565(120, 90, 60);
+  C_DOOR_OPEN     = tft.color565(255, 240, 150);
+  C_HEDGEHOG      = tft.color565(250, 210, 40);
+  C_HEDGEHOG_DARK = tft.color565(40, 30, 20);
+  C_HUD           = tft.color565(26, 44, 96);
 }
 
-// Roda o jogo pra sempre (titulo -> fases -> fim de jogo -> titulo...)
-void jogar() {
-  iniciarCores();
-  recorde = prefs.getLong("bouncyRec", 0);
+void play() {
+  initColors();
+  best = prefs.getLong("best", 0);
   for (;;) {
-    telaTitulo();
-    pontos = 0; vidas = 3; fase = 0;
+    titleScreen();
+    score = 0; lives = 3; level = 0;
     for (;;) {
-      if (!jogarFase()) break;
-      pontos += 1000;
-      desenharPlacar();
-      caixa("FASE COMPLETA", "+1000");
-      esperarMs(1800);
-      if (++fase >= N_FASES) {
-        caixa("VOCE VENCEU!", "PARABENS");
-        esperarMs(2500);
+      if (!playLevel()) break;
+      score += 1000;
+      drawHud();
+      messageBox("LEVEL CLEAR", "+1000");
+      waitMs(1800);
+      if (++level >= N_LEVELS) {
+        messageBox("YOU WIN!", "WELL DONE");
+        waitMs(2500);
         break;
       }
     }
-    fimDeJogo();
+    gameOver();
   }
 }
 
